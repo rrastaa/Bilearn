@@ -1,0 +1,186 @@
+@import "tailwindcss";
+@import "katex/dist/katex.min.css";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg-page: #f8f9fe;
+  --fg-page: #181826;
+  --brand: #6949ff;
+  --brand-hover: #5838eb;
+  --brand-depth: #4828d1;
+}
+
+.dark {
+  --bg-page: #121121;
+  --fg-page: #f4f4fb;
+}
+
+body {
+  background-color: var(--bg-page);
+  color: var(--fg-page);
+  font-family: var(--font-nunito), system-ui, -apple-system, sans-serif;
+  overflow-x: hidden;
+  -webkit-tap-highlight-color: transparent;
+}
+
+/* Tactile 3D Pill Buttons (Quizzo / Duolingo style) */
+.btn-pill-primary {
+  background-color: #6949ff;
+  color: #ffffff;
+  border-radius: 9999px;
+  box-shadow: 0 4px 0 #4828d1;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.15s ease;
+}
+.btn-pill-primary:hover:not(:disabled) {
+  background-color: #775aff;
+}
+.btn-pill-primary:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 #4828d1;
+}
+
+.btn-pill-amber {
+  background-color: #ffb800;
+  color: #181826;
+  border-radius: 9999px;
+  box-shadow: 0 4px 0 #cc8e00;
+  transition: transform 0.12s ease, box-shadow 0.12s ease, background-color 0.15s ease;
+}
+.btn-pill-amber:hover:not(:disabled) {
+  background-color: #ffc52e;
+}
+.btn-pill-amber:active:not(:disabled) {
+  transform: translateY(2px);
+  box-shadow: 0 2px 0 #cc8e00;
+}
+
+.btn-pill-soft {
+  background-color: rgba(105, 73, 255, 0.12);
+  color: #6949ff;
+  border-radius: 9999px;
+  transition: background-color 0.15s ease, transform 0.12s ease;
+}
+.dark .btn-pill-soft {
+  background-color: rgba(105, 73, 255, 0.2);
+  color: #b9abff;
+}
+.btn-pill-soft:hover:not(:disabled) {
+  background-color: rgba(105, 73, 255, 0.22);
+}
+
+.card-surface {
+  background-color: #ffffff;
+  border: 1px solid #ececf6;
+  box-shadow: 0 4px 20px -4px rgba(105, 73, 255, 0.06);
+}
+.dark .card-surface {
+  background-color: #1b1a2e;
+  border: 1px solid #2b2944;
+  box-shadow: 0 6px 24px -6px rgba(0, 0, 0, 0.35);
+}
+
+.math-text {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  max-width: 100%;
+  padding: 0.25rem 0;
+}
+
+.pb-safe {
+  padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+
+/* Real 3D Flip Card Animation */
+.flashcard-scene {
+  perspective: 1200px;
+}
+
+.flashcard-inner {
+  position: relative;
+  transform-style: preserve-3d;
+  transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.flashcard-inner.is-flipped {
+  transform: rotateY(180deg);
+}
+
+.flashcard-face {
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+}
+
+.flashcard-back {
+  transform: rotateY(180deg);
+}
+
+@page {
+  size: A4;
+  margin: 14mm 12mm;
+}
+
+@media print {
+  .no-print {
+    display: none !important;
+  }
+
+  html,
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  /* Full Black & White for all text, cards, badges, and boxes */
+  body *:not(.print-color-visual):not(.print-color-visual *) {
+    background-color: transparent !important;
+    background-image: none !important;
+    color: #000000 !important;
+    box-shadow: none !important;
+    text-shadow: none !important;
+  }
+
+  .card-surface,
+  .print-card,
+  .print-bw-box {
+    background: #ffffff !important;
+    border: 1px solid #9ca3af !important;
+  }
+
+  /* Subtle clean border for options / sub-boxes in B&W */
+  article div[class*="border"],
+  .print-card div[class*="border"] {
+    border-color: #d1d5db !important;
+  }
+
+  /* Highlight correct option cleanly in B&W with bold dark border */
+  .print-correct-option {
+    border: 2px solid #000000 !important;
+    font-weight: 800 !important;
+  }
+
+  /* Prevent any question card, visual, or section from splitting across pages */
+  .print-avoid-break {
+    break-inside: avoid !important;
+    page-break-inside: avoid !important;
+  }
+
+  /* Preserve original colors ONLY inside question visuals (matplotlib, SVG, PDF images) */
+  .print-color-visual {
+    background-color: #0f172a !important;
+    border: 1px solid #334155 !important;
+    -webkit-print-color-adjust: exact !important;
+    print-color-adjust: exact !important;
+  }
+
+  main {
+    padding: 0 !important;
+  }
+}

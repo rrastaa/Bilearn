@@ -1,0 +1,914 @@
+import asyncio
+import json
+import re
+import uuid
+from typing import Any, AsyncGenerator, Optional
+
+import httpx
+from google import genai
+from google.genai import types
+
+from app.core.config import (
+    CUSTOM_OPENAI_API_KEY,
+    CUSTOM_OPENAI_BASE_URL,
+    CUSTOM_OPENAI_MODEL,
+    GEMINI_API_KEY,
+    GROQ_API_KEY,
+    OLLAMA_BASE_URL,
+    OPENROUTER_API_KEY,
+)
+from app.models.schemas import (
+    AppSettings,
+    BlueprintRequest,
+    BlueprintTopic,
+    ExtractedImage,
+    GenerateQuizRequest,
+    GradeEssayRequest,
+    GradeEssayResponse,
+    QuizBlueprint,
+    QuizQuestion,
+)
+from app.services.answer_balancer import balance_answer_distribution
+from app.services.visual_pipeline import render_matplotlib_chart, sanitize_svg
+
+
+PROVIDER_CATALOG = {
+    "gemini": {
+        "label": "Google Gemini (Free Tier)",
+        "models": [
+            "gemini-3.5-flash-lite",
+            "gemini-3.5-flash",
+            "gemini-3.8-flash",
+            "gemini-3.1-flash-lite",
+        ],
+        "requires_key": True,
+    },
+    "groq": {
+        "label": "Groq (Free Tier)",
+        "models": [
+            "llama-3.3-70b-versatile",
+            "qwen/qwen3-32b",
+            "llama-3.1-8b-instant",
+        ],
+        "requires_key": True,
+    },
+    "openrouter": {
+        "label": "OpenRouter (:free)",
+        "models": [
+            "google/gemini-2.0-flash-exp:free",
+            "meta-llama/llama-3.3-70b-instruct:free",
+            "qwen/qwen3-32b:free",
+        ],
+        "requires_key": True,
+    },
+    "ollama": {
+        "label": "Ollama (Lokal)",
+        "models": [
+            "qwen2.5:7b",
+            "llama3.1:8b",
+            "gemma3:4b",
+        ],
+        "requires_key": False,
+    },
+    "custom": {
+        "label": "Custom (OpenAI-Compatible / Token Murah)",
+        "models": [
+            CUSTOM_OPENAI_MODEL or "deepseek-chat",
+            "gpt-4o-mini",
+            "gemini-2.5-flash-lite",
+        ],
+        "requires_key": True,
+    },
+}
+
+
+def _resolve_api_key(settings: AppSettings) -> str:
+    if settings.custom_api_key and settings.custom_api_key.strip():
+        return settings.custom_api_key.strip()
+    if settings.ai_provider == "gemini":
+        return GEMINI_API_KEY
+    if settings.ai_provider == "groq":
+        return GROQ_API_KEY
+    if settings.ai_provider == "openrouter":
+        return OPENROUTER_API_KEY
+    if settings.ai_provider == "custom":
+        return CUSTOM_OPENAI_API_KEY
+    return ""
+
+
+def _extract_json_payload(raw_text: str) -> Any:
+    text = (raw_text or "").strip()
+    if not text:
+        raise ValueError("Respons AI kosong.")
+
+    # Strip fenced markdown blocks if present
+    fenced = re.search(r"```(?:json)?\s*([\s\S]*?)\s*```", text)
+    if fenced:
+        text = fenced.group(1).strip()
+
+    try:
+        return json.loads(text)
+    except json.JSONDecodeError:
+        pass
+
+    # Fallback: find outermost JSON object or array
+    obj_start = text.find("{")
+    obj_end = text.rfind("}")
+    if obj_start != -1 and obj_end > obj_start:
+        try:
+            return json.loads(text[obj_start : obj_end + 1])
+        except json.JSONDecodeError:
+            pass
+
+    arr_start = text.find("[")
+    arr_end = text.rfind("]")
+    if arr_start != -1 and arr_end > arr_start:
+        return json.loads(text[arr_start : arr_end + 1])
+
+    raise ValueError("AI tidak mengembalikan format JSON yang valid.")
+
+
+async def _call_llm_json(
+    prompt: str,
+    system_instruction: str,
+    settings: AppSettings,
+    max_retries: int = 3,
+) -> Any:
+    provider = settings.ai_provider
+    model = settings.ai_model
+    api_key = _resolve_api_key(settings)
+
+    if provider != "ollama" and not api_key:
+        raise RuntimeError(
+            f"API Key untuk provider '{provider}' belum diatur. Silakan isi di backend/.env atau halaman Settings."
+        )
+
+    last_error: Optional[Exception] = None
+
+    for attempt in range(max_retries + 1):
+        try:
+            if provider == "gemini":
+                raw = await _call_gemini(api_key, model, system_instruction, prompt)
+            elif provider == "groq":
+                raw = await _call_openai_compat(
+                    base_url="https://api.groq.com/openai/v1",
+                    api_key=api_key,
+                    model=model,
+                    system_instruction=system_instruction,
+                    prompt=prompt,
+                )
+            elif provider == "openrouter":
+                raw = await _call_openai_compat(
+                    base_url="https://openrouter.ai/api/v1",
+                    api_key=api_key,
+                    model=model,
+                    system_instruction=system_instruction,
+                    prompt=prompt,
+                    extra_headers={"HTTP-Referer": "http://localhost:3000", "X-Title": "ByLearnly"},
+                )
+            elif provider == "custom":
+                raw_base = (settings.custom_base_url or CUSTOM_OPENAI_BASE_URL).strip().rstrip("/")
+                if not raw_base:
+                    raise RuntimeError(
+                        "Base URL untuk Custom OpenAI-Compatible belum diatur. Isi CUSTOM_OPENAI_BASE_URL di backend/.env atau di halaman Settings."
+                    )
+                base_url = raw_base if raw_base.endswith("/v1") else f"{raw_base}/v1"
+                raw = await _call_openai_compat(
+                    base_url=base_url,
+                    api_key=api_key,
+                    model=model,
+                    system_instruction=system_instruction,
+                    prompt=prompt,
+                )
+            else:  # ollama
+                base = (settings.ollama_base_url or OLLAMA_BASE_URL).rstrip("/")
+                raw = await _call_openai_compat(
+                    base_url=f"{base}/v1",
+                    api_key="ollama",
+                    model=model,
+                    system_instruction=system_instruction,
+                    prompt=prompt,
+                )
+            return _extract_json_payload(raw)
+        except Exception as exc:
+            last_error = exc
+            err_str = str(exc).lower()
+            is_rate_limit = any(k in err_str for k in ("429", "rate", "quota", "resource_exhausted", "too many"))
+            if attempt < max_retries and (is_rate_limit or "timeout" in err_str or "json" in err_str):
+                wait_sec = 4 * (attempt + 1) if is_rate_limit else 2
+                await asyncio.sleep(wait_sec)
+                continue
+            break
+
+    raise RuntimeError(f"Gagal memanggil AI ({provider}/{model}): {last_error}")
+
+
+async def _call_gemini(api_key: str, model: str, system_instruction: str, prompt: str) -> str:
+    def _sync_call() -> str:
+        client = genai.Client(api_key=api_key)
+        resp = client.models.generate_content(
+            model=model,
+            contents=prompt,
+            config=types.GenerateContentConfig(
+                system_instruction=system_instruction,
+                response_mime_type="application/json",
+                temperature=0.4,
+            ),
+        )
+        return resp.text or ""
+
+    return await asyncio.to_thread(_sync_call)
+
+
+async def _call_openai_compat(
+    base_url: str,
+    api_key: str,
+    model: str,
+    system_instruction: str,
+    prompt: str,
+    extra_headers: Optional[dict[str, str]] = None,
+) -> str:
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json",
+    }
+    if extra_headers:
+        headers.update(extra_headers)
+
+    payload: dict[str, Any] = {
+        "model": model,
+        "temperature": 0.4,
+        "messages": [
+            {"role": "system", "content": system_instruction},
+            {"role": "user", "content": prompt},
+        ],
+    }
+    if "ollama" not in base_url:
+        payload["response_format"] = {"type": "json_object"}
+
+    async with httpx.AsyncClient(timeout=180.0) as client:
+        resp = await client.post(f"{base_url}/chat/completions", headers=headers, json=payload)
+        # Fallback if a proxy/model rejects response_format: json_object
+        if resp.status_code == 400 and "response_format" in payload:
+            payload.pop("response_format", None)
+            resp = await client.post(f"{base_url}/chat/completions", headers=headers, json=payload)
+        if resp.status_code >= 400:
+            raise RuntimeError(f"HTTP {resp.status_code}: {resp.text[:300]}")
+        data = resp.json()
+        choices = data.get("choices") or []
+        if not choices or not choices[0].get("message", {}).get("content"):
+            raise RuntimeError("AI mengembalikan respons kosong. Silakan coba lagi.")
+        return choices[0]["message"]["content"]
+
+
+def _format_pdf_image_catalog(pdf_images: list[ExtractedImage]) -> str:
+    if not pdf_images:
+        return "Tidak ada gambar PDF tersedia."
+    lines = []
+    for img in pdf_images:
+        lines.append(
+            f"- ID: {img.id} | File: {img.source_file} | Hal: {img.page} | Konteks: {img.caption_hint}"
+        )
+    return "\n".join(lines)
+
+
+async def plan_quiz_blueprint(req: BlueprintRequest, settings: AppSettings) -> QuizBlueprint:
+    img_catalog = _format_pdf_image_catalog(req.pdf_images)
+
+    system_prompt = (
+        "Kamu adalah perancang kurikulum dan pembuat kisi-kisi kuis ahli. "
+        "Analisis SELURUH materi yang diberikan secara menyeluruh tanpa melewatkan sub-topik penting, "
+        "dan kembalikan JSON murni tanpa teks tambahan."
+    )
+
+    valid_sections = [s for s in req.source_sections if s.text and s.text.strip()]
+    # For 100% Materi mode: analyze every source section individually when multiple files exist
+    # so no file or topic is ever skipped or unfairly capped.
+    units: list[tuple[Optional[str], str]] = (
+        [(s.name, s.text[:120000]) for s in valid_sections]
+        if len(valid_sections) >= 2
+        else [(valid_sections[0].name if valid_sections else None, req.source_text[:120000])]
+    )
+
+    all_topics: list[BlueprintTopic] = []
+    suggested_title = ""
+    summaries: list[str] = []
+    topic_counter = 1
+
+    for idx_unit, (sec_name, sec_text) in enumerate(units):
+        source_label = f'Sumber: "{sec_name}"' if sec_name else "Seluruh Materi"
+        user_prompt = f"""
+Analisis seluruh isi materi berikut ({source_label}) dan pecah menjadi daftar LENGKAP semua sub-topik penting sehingga 100% isi materi terlatih tanpa ada yang terlewat.
+
+Aturan:
+- Bahasa output mengikuti bahasa utama materi (default Bahasa Indonesia).
+- Mode cakupan: {req.source_mode} ("strict" = hanya dari materi; "enriched" = materi + pengayaan relevan).
+- Tingkat kesulitan target: {req.difficulty}.
+- Instruksi khusus user: {req.custom_instructions or "(tidak ada)"}.
+- Gambar PDF tersedia ({len(req.pdf_images)} gambar):
+{img_catalog}
+
+Format JSON wajib:
+{{
+  "suggested_title": "Judul kuis yang ringkas dan menarik",
+  "summary": "Ringkasan 1-2 kalimat mengenai cakupan materi ini",
+  "topics": [
+    {{
+      "id": "topic_1",
+      "title": "Nama Sub-Topik",
+      "key_points": ["poin kunci 1", "poin kunci 2", "poin kunci 3"],
+      "question_count": 4,
+      "suggest_visual": true
+    }}
+  ]
+}}
+
+Tentukan `question_count` (antara 2 sampai 12 per topik) secara proporsional dengan kepadatan materi tiap sub-topik — JANGAN membatasi jumlah topik hanya beberapa saja jika materinya luas.
+Set `suggest_visual: true` jika topik cocok untuk grafik/diagram/gambar PDF.
+
+=== MATERI ===
+{sec_text}
+"""
+        data = await _call_llm_json(user_prompt, system_prompt, settings)
+        if not suggested_title and data.get("suggested_title"):
+            suggested_title = str(data["suggested_title"]).strip()
+        if data.get("summary"):
+            summaries.append(str(data["summary"]).strip())
+
+        for t in data.get("topics") or []:
+            q_count = max(1, min(15, int(t.get("question_count", 3))))
+            raw_title = str(t.get("title") or f"Topik {topic_counter}")
+            display_title = f"[{sec_name}] {raw_title}" if (sec_name and len(units) >= 2) else raw_title
+            all_topics.append(
+                BlueprintTopic(
+                    id=f"topic_{topic_counter}",
+                    title=display_title,
+                    key_points=[str(kp) for kp in (t.get("key_points") or [])][:8],
+                    question_count=q_count,
+                    suggest_visual=bool(t.get("suggest_visual", False)),
+                    enabled=True,
+                    source_name=sec_name,
+                )
+            )
+            topic_counter += 1
+
+        if idx_unit + 1 < len(units):
+            await asyncio.sleep(1.5)
+
+    if not all_topics:
+        all_topics.append(
+            BlueprintTopic(
+                id="topic_1",
+                title="Materi Utama",
+                key_points=["Konsep inti dari materi"],
+                question_count=10,
+                suggest_visual=False,
+                enabled=True,
+            )
+        )
+
+    total_q = sum(t.question_count for t in all_topics if t.enabled)
+    final_title = (
+        f"Kuis Gabungan ({len(units)} Materi)"
+        if len(units) >= 2 and not suggested_title
+        else (suggested_title or "Kuis Latihan Materi")
+    )
+    return QuizBlueprint(
+        suggested_title=final_title,
+        total_questions=total_q,
+        summary=" ".join(summaries)[:450],
+        pdf_image_count=len(req.pdf_images),
+        topics=all_topics,
+    )
+
+
+def _build_visual_instructions(visual_mode: str, pdf_images: list[ExtractedImage]) -> str:
+    if visual_mode == "none":
+        return (
+            "JANGAN sertakan visual apa pun. Set `visual_kind` = null pada semua soal."
+        )
+    if visual_mode == "pdf_only":
+        if not pdf_images:
+            return "Mode visual pdf_only aktif, tetapi tidak ada gambar PDF. Set `visual_kind` = null."
+        return (
+            "Hanya gunakan `visual_kind: \"pdf_image\"` dengan memilih `pdf_image_id` dari daftar gambar PDF "
+            "yang relevan pada soal tertentu. Jangan gunakan matplotlib atau svg."
+        )
+    if visual_mode == "charts_svg":
+        return (
+            "Sertakan visual bila membantu pemahaman (minimal 25%-40% soal atau sesuai instruksi khusus):\n"
+            "- Gunakan `visual_kind: \"matplotlib\"` + `matplotlib_code` (kode Python matplotlib & numpy bersih tanpa plt.show/plt.savefig) untuk grafik fungsi, statistik, bar/line/scatter chart.\n"
+            "- Gunakan `visual_kind: \"svg\"` + `visual_svg` (SVG inline dengan viewBox=\"0 0 520 300\", warna teks #f8fafc, tanpa script/on*). "
+            "PENTING untuk SVG: JANGAN tulis sintaks LaTeX ($...$, \\frac, ^2) di dalam <text> SVG — pakai simbol Unicode biasa (a² + b² = c², ½, π, θ, °), "
+            "pastikan teks tidak terpotong di tepi viewBox (beri margin aman minimal 24px), dan JANGAN PERNAH menuliskan kunci jawaban atau 'Solusi: ...' di dalam gambar/diagram."
+        )
+    # auto
+    pdf_hint = (
+        '- Gunakan `visual_kind: "pdf_image"` + `pdf_image_id` HANYA jika teks halaman tersebut secara eksplisit merujuk pada gambar/diagram soal (mis. "Perhatikan gambar berikut"). Jangan sembarangan memasang gambar PDF jika soal hanya berupa teks/persamaan biasa — untuk grafik fungsi/statistik lebih baik buat `matplotlib` atau `svg`.\n'
+        if pdf_images
+        else ""
+    )
+    return (
+        "Gunakan visual secara cerdas bila membuat soal lebih menarik & bermakna (sekitar 20%-35% soal, atau lebih jika diminta di instruksi khusus):\n"
+        f"{pdf_hint}"
+        '- Gunakan `visual_kind: "matplotlib"` + `matplotlib_code` (kode Python matplotlib/numpy bersih tanpa plt.show/plt.savefig, gunakan warna cerah seperti #38bdf8, #a78bfa, #34d399, #fbbf24 agar kontras di tema gelap) untuk grafik data/fungsi/statistik.\n'
+        '- Gunakan `visual_kind: "svg"` + `visual_svg` (SVG inline dengan viewBox="0 0 520 300", warna teks #f8fafc, garis cerah, background transparan/#0f172a, TANPA <script> atau atribut on*). '
+        "PENTING untuk SVG & Grafik: JANGAN tulis sintaks LaTeX ($...$, \\frac, ^2) di dalam <text> SVG — gunakan Unicode biasa (a² + b² = c², ½, ×, π, θ, °), "
+        "jaga semua teks tetap di dalam batas viewBox agar tidak terpotong, dan JANGAN PERNAH membocorkan jawaban atau menulis 'Solusi: ...' di dalam visual soal.\n"
+        "- Untuk soal teks biasa, set `visual_kind: null`."
+    )
+
+
+def _process_raw_questions(
+    raw_items: list[dict[str, Any]],
+    pdf_image_map: dict[str, ExtractedImage],
+    visual_mode: str,
+    default_topic: Optional[str] = None,
+) -> list[QuizQuestion]:
+    questions: list[QuizQuestion] = []
+    for item in raw_items:
+        q_text = str(item.get("question") or "").strip()
+        if not q_text:
+            continue
+
+        q_type = str(item.get("question_type") or "mcq").lower()
+        if q_type not in ("mcq", "true_false", "short_answer", "essay"):
+            q_type = "mcq"
+
+        options = [str(o).strip() for o in (item.get("options") or []) if str(o).strip()]
+        model_answer: Optional[str] = None
+        accepted_answers: list[str] = []
+        rubric_points: list[str] = []
+
+        if q_type == "short_answer":
+            options = []
+            correct_idx = 0
+            raw_acc = [str(a).strip() for a in (item.get("accepted_answers") or []) if str(a).strip()]
+            model_answer = str(item.get("model_answer") or (raw_acc[0] if raw_acc else "")).strip()
+            if model_answer and model_answer not in raw_acc:
+                raw_acc.insert(0, model_answer)
+            accepted_answers = raw_acc[:8]
+            if not model_answer and not accepted_answers:
+                continue
+        elif q_type == "essay":
+            options = []
+            correct_idx = 0
+            model_answer = str(item.get("model_answer") or item.get("explanation") or "").strip()
+            rubric_points = [
+                str(r).strip() for r in (item.get("rubric_points") or []) if str(r).strip()
+            ][:6]
+            if not rubric_points and model_answer:
+                rubric_points = ["Menjelaskan konsep utama dengan tepat dan relevan sesuai materi."]
+        elif q_type == "true_false":
+            if len(options) != 2:
+                options = ["Benar", "Salah"]
+            try:
+                correct_idx = int(item.get("correct_index", 0))
+            except (TypeError, ValueError):
+                correct_idx = 0
+            if correct_idx < 0 or correct_idx >= len(options):
+                correct_idx = 0
+        else:
+            if len(options) < 2:
+                continue
+            options = options[:4]
+            try:
+                correct_idx = int(item.get("correct_index", 0))
+            except (TypeError, ValueError):
+                correct_idx = 0
+            if correct_idx < 0 or correct_idx >= len(options):
+                correct_idx = 0
+
+        visual_kind = item.get("visual_kind")
+        visual_data_url: Optional[str] = None
+        visual_svg: Optional[str] = None
+        visual_caption: Optional[str] = item.get("visual_caption") or None
+
+        if visual_mode == "none":
+            visual_kind = None
+        elif visual_kind == "pdf_image":
+            img_id = str(item.get("pdf_image_id") or "").strip()
+            if img_id in pdf_image_map:
+                visual_data_url = pdf_image_map[img_id].url
+                if not visual_caption:
+                    visual_caption = f"Gambar dari {pdf_image_map[img_id].source_file} (Hal. {pdf_image_map[img_id].page})"
+            else:
+                visual_kind = None
+        elif visual_kind == "matplotlib" and visual_mode in ("auto", "charts_svg"):
+            code = str(item.get("matplotlib_code") or "")
+            rendered_url = render_matplotlib_chart(code)
+            if rendered_url:
+                visual_data_url = rendered_url
+            else:
+                visual_kind = None
+        elif visual_kind == "svg" and visual_mode in ("auto", "charts_svg"):
+            cleaned = sanitize_svg(str(item.get("visual_svg") or ""))
+            if cleaned:
+                visual_svg = cleaned
+            else:
+                visual_kind = None
+        else:
+            visual_kind = None
+
+        questions.append(
+            QuizQuestion(
+                id=f"q_{uuid.uuid4().hex[:10]}",
+                question=q_text,
+                question_type=q_type,
+                options=options,
+                correct_index=correct_idx,
+                model_answer=model_answer,
+                accepted_answers=accepted_answers,
+                rubric_points=rubric_points,
+                explanation=str(item.get("explanation") or "Tidak ada pembahasan.").strip(),
+                source_excerpt=(str(item.get("source_excerpt")).strip() if item.get("source_excerpt") else None),
+                topic_title=str(item.get("topic_title") or default_topic or "").strip() or None,
+                visual_kind=visual_kind,
+                visual_data_url=visual_data_url,
+                visual_svg=visual_svg,
+                visual_caption=visual_caption if visual_kind else None,
+            )
+        )
+    return questions
+
+
+def _build_batch_plan(req: GenerateQuizRequest) -> list[dict[str, Any]]:
+    """
+    Returns a list of batch specs:
+    - If blueprint is provided (100% Materi): group enabled topics into batches of max 15 questions
+      with exact per-topic quotas, preserving per-source text mapping.
+    - Else if >= 2 source_sections exist (Fixed Count multi-file): divide question_count EQUALLY
+      across every source so no file/material is ever skipped!
+    - Otherwise: split question_count into batches of max 20 questions.
+    """
+    batches: list[dict[str, Any]] = []
+    section_map = {s.name: s.text for s in req.source_sections if s.text and s.text.strip()}
+
+    if req.blueprint and req.blueprint.topics:
+        enabled_topics = [t for t in req.blueprint.topics if t.enabled and t.question_count > 0]
+        current_group: list[BlueprintTopic] = []
+        current_total = 0
+
+        def _flush_group(group: list[BlueprintTopic], total_in_group: int):
+            src_names = list(dict.fromkeys(t.source_name for t in group if t.source_name and t.source_name in section_map))
+            override_text = (
+                "\n\n".join(section_map[n] for n in src_names)
+                if src_names
+                else None
+            )
+            batches.append(
+                {
+                    "count": total_in_group,
+                    "topics": group,
+                    "label": ", ".join(t.title for t in group),
+                    "source_text_override": override_text,
+                    "source_name": src_names[0] if len(src_names) == 1 else None,
+                }
+            )
+
+        for topic in enabled_topics:
+            remaining = topic.question_count
+            while remaining > 0:
+                take = min(remaining, 15)
+                if current_total + take > 15 and current_group:
+                    _flush_group(current_group, current_total)
+                    current_group = []
+                    current_total = 0
+
+                sub_topic = topic.model_copy(update={"question_count": take})
+                current_group.append(sub_topic)
+                current_total += take
+                remaining -= take
+
+        if current_group:
+            _flush_group(current_group, current_total)
+        return batches
+
+    total = max(1, min(200, req.question_count))
+    valid_sections = [s for s in req.source_sections if s.text and s.text.strip()]
+
+    # Equal-split across 2+ sources for fixed question count mode
+    if len(valid_sections) >= 2:
+        n_sources = len(valid_sections)
+        base_quota, remainder = divmod(total, n_sources)
+        for idx_s, sec in enumerate(valid_sections):
+            quota = base_quota + (1 if idx_s < remainder else 0)
+            if quota <= 0:
+                continue
+            rem = quota
+            part = 1
+            while rem > 0:
+                take = min(rem, 20)
+                part_suffix = f" · bag. {part}" if quota > 20 else ""
+                batches.append(
+                    {
+                        "count": take,
+                        "topics": [],
+                        "label": f"{sec.name}{part_suffix} ({take} soal)",
+                        "source_text_override": sec.text,
+                        "source_name": sec.name,
+                    }
+                )
+                rem -= take
+                part += 1
+        return batches
+
+    remaining = total
+    batch_num = 1
+    while remaining > 0:
+        take = min(remaining, 20)
+        batches.append(
+            {
+                "count": take,
+                "topics": [],
+                "label": f"Batch {batch_num} ({take} soal)",
+                "source_text_override": None,
+                "source_name": None,
+            }
+        )
+        remaining -= take
+        batch_num += 1
+    return batches
+
+
+async def stream_generate_quiz(
+    req: GenerateQuizRequest,
+    settings: AppSettings,
+) -> AsyncGenerator[dict[str, Any], None]:
+    batches = _build_batch_plan(req)
+    total_batches = len(batches)
+    target_total = sum(b["count"] for b in batches)
+
+    pdf_image_map = {img.id: img for img in req.pdf_images}
+    img_catalog = _format_pdf_image_catalog(req.pdf_images)
+    visual_rules = _build_visual_instructions(req.visual_mode, req.pdf_images)
+    source_trimmed = req.source_text[:120000]
+
+    all_questions: list[QuizQuestion] = list(req.existing_questions)
+    seen_stems: list[str] = [q.question for q in all_questions]
+    start_batch = max(1, min(req.start_batch, total_batches + 1))
+    suggested_title = req.title or (req.blueprint.suggested_title if req.blueprint else "")
+    source_summary = req.blueprint.summary if req.blueprint else ""
+
+    source_mode_rule = (
+        'STRICT MODE (WAJIB): 100% pertanyaan, opsi, dan pembahasan HARUS bersumber langsung dari materi yang diberikan. '
+        'Sertakan kutipan singkat asli dari materi di field "source_excerpt" pada SETIAP soal.'
+        if req.source_mode == "strict"
+        else 'ENRICHED MODE: Pertanyaan utama dari materi, boleh menambahkan studi kasus, aplikasi nyata, atau pengayaan relevan. '
+        'Tetap isi "source_excerpt" bila merujuk bagian spesifik materi.'
+    )
+
+    def _resolve_selected_types() -> list[str]:
+        if req.question_types:
+            valid = [t for t in req.question_types if t in ("mcq", "true_false", "short_answer", "essay")]
+            if valid:
+                return list(dict.fromkeys(valid))
+        legacy_map = {
+            "mcq": ["mcq"],
+            "true_false": ["true_false"],
+            "short_answer": ["short_answer"],
+            "essay": ["essay"],
+            "mixed": ["mcq", "true_false"],
+            "mixed_all": ["mcq", "true_false", "essay"],
+        }
+        return legacy_map.get(req.question_type, ["mcq", "true_false"])
+
+    selected_types = _resolve_selected_types()
+    type_specs = {
+        "mcq": '- "mcq": Pilihan Ganda dengan tepat 4 opsi di "options" dan "correct_index" (0-3).',
+        "true_false": '- "true_false": Benar/Salah dengan "options": ["Benar", "Salah"] dan "correct_index" (0 atau 1).',
+        "short_answer": (
+            '- "short_answer": Isian Singkat (jawaban 1-5 kata, istilah, angka, atau rumus ringkas). '
+            'Set "options": [], "correct_index": 0, WAJIB isi "model_answer" (jawaban singkat utama) '
+            'dan "accepted_answers" (array 2-6 variasi jawaban benar: sinonim, singkatan, format angka/istilah ekuivalen).'
+        ),
+        "essay": (
+            '- "essay": Essay (jawaban terbuka/uraian panjang). Set "options": [], "correct_index": 0, '
+            'WAJIB isi "model_answer" (jawaban ideal lengkap) dan "rubric_points" (3-5 poin kunci penilaian fleksibel).'
+        ),
+    }
+
+    if len(selected_types) == 1:
+        only_t = selected_types[0]
+        qtype_rule = f'Semua soal HARUS bertipe "{only_t}":\n{type_specs[only_t]}'
+    else:
+        joined = ", ".join(f'"{t}"' for t in selected_types)
+        details = "\n".join(type_specs[t] for t in selected_types)
+        qtype_rule = (
+            f"Campurkan secara SEIMBANG hanya tipe soal berikut: {joined} (jangan pakai tipe lain).\n"
+            f"Aturan masing-masing tipe:\n{details}"
+        )
+
+    system_prompt = (
+        "Kamu adalah pembuat soal kuis interaktif ahli (gaya Kahoot edukatif). "
+        "Gunakan format LaTeX ($...$ atau $$...$$) untuk rumus matematika/sains jika relevan. "
+        "Kembalikan HANYA JSON valid tanpa teks pembuka/penutup."
+    )
+
+    for idx, batch in enumerate(batches, start=1):
+        if idx < start_batch:
+            continue
+        yield {
+            "event": "progress",
+            "data": {
+                "batch": idx,
+                "total_batches": total_batches,
+                "label": batch["label"],
+                "generated_so_far": len(all_questions),
+                "target_total": target_total,
+                "message": f"Menyusun batch {idx}/{total_batches}: {batch['label']}...",
+            },
+        }
+
+        topic_block = ""
+        if batch["topics"]:
+            lines = ["KUOTA EKSAK PER TOPIK (WAJIB DIPATUHI):"]
+            for t in batch["topics"]:
+                kps = "; ".join(t.key_points)
+                vis_hint = " (disarankan pakai visual)" if t.suggest_visual else ""
+                lines.append(
+                    f'- Topik "{t.title}": tepat {t.question_count} soal{vis_hint}. Poin kunci: {kps}'
+                )
+            topic_block = "\n".join(lines)
+
+        anti_dup_block = ""
+        if seen_stems:
+            recent_stems = seen_stems[-60:]
+            anti_dup_block = (
+                "ANTI-DUPLIKASI (JANGAN ulangi konsep/pertanyaan yang sudah dibuat berikut ini):\n"
+                + "\n".join(f"- {s[:140]}" for s in recent_stems)
+            )
+
+        batch_source = (batch.get("source_text_override") or source_trimmed)[:120000]
+        user_prompt = f"""
+Buat TEPAT {batch["count"]} soal kuis berkualitas tinggi berdasarkan materi berikut.
+
+{source_mode_rule}
+Tingkat kesulitan: {req.difficulty}.
+Tipe soal: {qtype_rule}
+Instruksi khusus user: {req.custom_instructions or "(tidak ada)"}.
+
+{topic_block}
+
+Aturan Visual:
+{visual_rules}
+
+Daftar Gambar PDF Tersedia:
+{img_catalog}
+
+{anti_dup_block}
+
+Format JSON wajib:
+{{
+  "title": "Judul kuis (isi jika belum ada)",
+  "summary": "Ringkasan singkat materi 1-2 kalimat",
+  "questions": [
+    {{
+      "question": "Teks pertanyaan (boleh pakai KaTeX $...$)",
+      "question_type": "mcq",
+      "options": ["Opsi A", "Opsi B", "Opsi C", "Opsi D"],
+      "correct_index": 0,
+      "model_answer": "Untuk short_answer/essay: jawaban utama/ideal (null untuk mcq/true_false)",
+      "accepted_answers": ["Khusus short_answer: variasi jawaban benar 1", "variasi 2"],
+      "rubric_points": ["Khusus essay: poin kunci 1", "poin kunci 2", "poin kunci 3"],
+      "explanation": "Pembahasan jelas dan ringkas",
+      "source_excerpt": "Kutipan singkat asli dari materi",
+      "topic_title": "Nama sub-topik",
+      "visual_kind": null,
+      "pdf_image_id": null,
+      "matplotlib_code": null,
+      "visual_svg": null,
+      "visual_caption": null
+    }}
+  ]
+}}
+
+=== MATERI ===
+{batch_source}
+"""
+
+        data = await _call_llm_json(user_prompt, system_prompt, settings)
+        if not suggested_title and data.get("title"):
+            suggested_title = str(data["title"]).strip()
+        if not source_summary and data.get("summary"):
+            source_summary = str(data["summary"]).strip()
+
+        raw_qs = data.get("questions") or []
+        default_topic = (
+            batch["topics"][0].title
+            if len(batch["topics"]) == 1
+            else batch.get("source_name")
+        )
+        processed = _process_raw_questions(raw_qs, pdf_image_map, req.visual_mode, default_topic)
+        # Balance this batch immediately so even partial saves are balanced
+        processed = balance_answer_distribution(processed)
+
+        all_questions.extend(processed)
+        seen_stems.extend(q.question for q in processed)
+
+        yield {
+            "event": "batch_questions",
+            "data": {
+                "batch": idx,
+                "total_batches": total_batches,
+                "generated_so_far": len(all_questions),
+                "target_total": target_total,
+                "title": suggested_title or "Kuis Latihan",
+                "summary": source_summary,
+                "questions": [q.model_dump() for q in processed],
+            },
+        }
+
+        # Gentle throttling between batches to respect Free Tier RPM limits
+        if idx < total_batches:
+            await asyncio.sleep(2.0)
+
+    # Final global balance across all generated questions
+    final_questions = balance_answer_distribution(all_questions)
+
+    yield {
+        "event": "done_generation",
+        "data": {
+            "title": suggested_title or "Kuis Latihan",
+            "summary": source_summary,
+            "questions": [q.model_dump() for q in final_questions],
+        },
+    }
+
+
+async def grade_essay_answer(
+    req: GradeEssayRequest,
+    settings: AppSettings,
+) -> GradeEssayResponse:
+    user_ans = (req.user_answer or "").strip()
+    rubric = req.rubric_points or ["Menjelaskan konsep inti dengan tepat."]
+
+    if not user_ans:
+        return GradeEssayResponse(
+            score_pct=0,
+            is_pass=False,
+            feedback="Belum ada jawaban yang dimasukkan.",
+            matched_rubric=[False for _ in rubric],
+            graded_by="ai",
+        )
+
+    rubric_lines = "\n".join(f"{i}. {pt}" for i, pt in enumerate(rubric, start=1))
+
+    system_prompt = (
+        "Kamu adalah penilai jawaban essay yang adil, suportif, dan semantik. "
+        "Fokus pada PEMAHAMAN KONSEP, bukan kemiripan kata persis. "
+        "Terima parafrase, urutan penjelasan berbeda, contoh alternatif yang valid, dan rumus ekuivalen. "
+        "Kembalikan HANYA JSON valid."
+    )
+
+    user_prompt = f"""
+Nilai jawaban essay siswa berikut secara semantik (0-100).
+
+Pertanyaan:
+{req.question}
+
+Jawaban Ideal (Referensi):
+{req.model_answer}
+
+Poin Kunci Rubrik ({len(rubric)} poin):
+{rubric_lines}
+
+Kutipan Materi:
+{req.source_excerpt or "(tidak ada)"}
+
+Jawaban Siswa:
+{user_ans}
+
+Aturan Penilaian:
+- Berikan nilai parsial (0 sampai 100) yang adil sesuai kelengkapan pemahaman.
+- Jangan menghukum perbedaan gaya bahasa, singkatan umum, atau parafrase yang maknanya benar.
+- `matched_rubric` harus berupa array boolean dengan panjang TEPAT {len(rubric)} (true jika poin rubrik terpenuhi secara makna).
+- `feedback` maksimal 2-3 kalimat dalam Bahasa Indonesia: apresiasi bagian yang sudah benar dan jelaskan singkat poin yang masih kurang (jika ada).
+
+Format JSON wajib:
+{{
+  "score_pct": 85,
+  "matched_rubric": [true, true, false],
+  "feedback": "Penjelasan singkat dan konstruktif..."
+}}
+"""
+
+    data = await _call_llm_json(user_prompt, system_prompt, settings, max_retries=2)
+    try:
+        score_pct = max(0, min(100, int(round(float(data.get("score_pct", 0))))))
+    except (TypeError, ValueError):
+        score_pct = 0
+
+    raw_matched = data.get("matched_rubric") or []
+    matched: list[bool] = []
+    for i in range(len(rubric)):
+        matched.append(bool(raw_matched[i]) if i < len(raw_matched) else (score_pct >= 70))
+
+    feedback = str(data.get("feedback") or "Jawaban sudah dinilai.").strip()
+    return GradeEssayResponse(
+        score_pct=score_pct,
+        is_pass=score_pct >= 70,
+        feedback=feedback,
+        matched_rubric=matched,
+        graded_by="ai",
+    )
