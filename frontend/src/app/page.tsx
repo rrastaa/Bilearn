@@ -393,6 +393,23 @@ export default function HomePage() {
     answers: AttemptAnswer[];
   } | null>(null);
 
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const themeColor = darkMode ? "#1b1a2e" : "#ffffff";
+    const metas = document.querySelectorAll('meta[name="theme-color"]');
+    if (metas.length > 0) {
+      metas.forEach((m) => {
+        m.setAttribute("content", themeColor);
+        m.removeAttribute("media");
+      });
+    } else {
+      const meta = document.createElement("meta");
+      meta.name = "theme-color";
+      meta.content = themeColor;
+      document.head.appendChild(meta);
+    }
+  }, [darkMode]);
+
   const applyTheme = (nextDark: boolean) => {
     setDarkMode(nextDark);
     if (typeof document !== "undefined") {
@@ -690,7 +707,11 @@ export default function HomePage() {
   return (
     <div className="min-h-screen flex flex-col">
       {/* Top Navigation */}
-      <header className="sticky top-0 z-50 border-b border-[#ECECF6] dark:border-[#2B2944] bg-white/90 dark:bg-[#1B1A2E]/90 backdrop-blur-md no-print">
+      <div
+        aria-hidden="true"
+        className="fixed top-0 inset-x-0 z-[60] h-[env(safe-area-inset-top,0px)] bg-white dark:bg-[#1B1A2E] pointer-events-none no-print"
+      />
+      <header className="fixed top-0 inset-x-0 z-50 border-b border-[#ECECF6] dark:border-[#2B2944] bg-white dark:bg-[#1B1A2E] pt-safe no-print">
         <div className="max-w-6xl mx-auto px-3 sm:px-4 h-14 sm:h-16 flex items-center justify-between gap-3">
           <button
             type="button"
@@ -883,6 +904,9 @@ export default function HomePage() {
           </nav>
         </div>
       </header>
+      <div aria-hidden="true" className="pt-safe no-print">
+        <div className="h-14 sm:h-16 border-b border-transparent" />
+      </div>
 
       {/* Main Content */}
       <main
@@ -1237,9 +1261,9 @@ export default function HomePage() {
             aria-hidden={!libraryMenuOpen}
             style={{
               right: "30vw",
-              bottom: "28px",
+              bottom: "calc(24px + env(safe-area-inset-bottom, 0px))",
             }}
-            className="md:hidden fixed translate-x-1/2 z-50 pointer-events-none no-print"
+            className="md:hidden fixed translate-x-1/2 z-[55] pointer-events-none no-print"
           >
             {/* Radial Option 1: Quiz (blooms top-left) */}
             <button
@@ -1255,7 +1279,7 @@ export default function HomePage() {
               }}
               className={`absolute left-1/2 bottom-0 -translate-x-1/2 flex flex-col items-center gap-1 transition-all duration-300 cursor-pointer ${
                 libraryMenuOpen
-                  ? "-translate-x-[calc(50%+44px)] -translate-y-[56px] scale-100 opacity-100 pointer-events-auto"
+                  ? "-translate-x-[calc(50%+44px)] -translate-y-[60px] scale-100 opacity-100 pointer-events-auto"
                   : "translate-y-0 scale-0 opacity-0 pointer-events-none"
               }`}
             >
@@ -1282,7 +1306,7 @@ export default function HomePage() {
               }}
               className={`absolute left-1/2 bottom-0 -translate-x-1/2 flex flex-col items-center gap-1 transition-all duration-300 cursor-pointer ${
                 libraryMenuOpen
-                  ? "translate-x-[calc(-50%+44px)] -translate-y-[56px] scale-100 opacity-100 pointer-events-auto"
+                  ? "translate-x-[calc(-50%+44px)] -translate-y-[60px] scale-100 opacity-100 pointer-events-auto"
                   : "translate-y-0 scale-0 opacity-0 pointer-events-none"
               }`}
             >
@@ -1299,7 +1323,7 @@ export default function HomePage() {
 
       {/* Mobile Bottom Navigation Bar (Quizzo style with floating center '+' button) */}
       {view !== "arena" && (
-        <nav className="md:hidden fixed bottom-0 inset-x-0 z-50 border-t border-[#ECECF6] dark:border-[#2B2944] bg-white/95 dark:bg-[#1B1A2E]/95 backdrop-blur-md pb-safe no-print">
+        <nav className="md:hidden fixed bottom-0 inset-x-0 z-50 border-t border-[#ECECF6] dark:border-[#2B2944] bg-white dark:bg-[#1B1A2E] pb-safe no-print">
           <div className="grid grid-cols-5 h-16 items-center">
             {(() => {
               const isHomeActive = !libraryMenuOpen && view === "dashboard";

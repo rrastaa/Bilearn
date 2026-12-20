@@ -16,6 +16,11 @@
   --fg-page: #f4f4fb;
 }
 
+html,
+body {
+  overscroll-behavior-y: none;
+}
+
 body {
   background-color: var(--bg-page);
   color: var(--fg-page);
@@ -90,6 +95,10 @@ body {
   overflow-y: hidden;
   max-width: 100%;
   padding: 0.25rem 0;
+}
+
+.pt-safe {
+  padding-top: env(safe-area-inset-top, 0px);
 }
 
 .pb-safe {

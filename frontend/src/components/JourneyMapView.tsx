@@ -480,8 +480,8 @@ export function JourneyMapView({
               style={{ left: nodes[0].x, top: nodes[0].y + 72 }}
               className="pointer-events-none select-none absolute -translate-x-1/2 flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/15 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-[10px] font-black uppercase tracking-wider"
             >
-              <Sparkles className="w-3 h-3" />
-              <span>Titik Mulai</span>
+              
+              <span>Start</span>
             </div>
           )}
 

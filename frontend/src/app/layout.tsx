@@ -1,4 +1,4 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import { Nunito, Geist_Mono } from "next/font/google";
 import "./globals.css";
 
@@ -17,6 +17,17 @@ export const metadata: Metadata = {
   title: "Bilearn — AI Quiz Arena & Study Sheet",
   description:
     "Ubah PDF, DOCX, PPTX, Excel, dan catatan materi menjadi kuis interaktif ala Kahoot dengan KaTeX, grafik matplotlib, SVG, dan Auto-Plan 100% materi.",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "black-translucent",
+  },
+};
+
+export const viewport: Viewport = {
+  width: "device-width",
+  initialScale: 1,
+  viewportFit: "cover",
+  themeColor: "#1b1a2e",
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
