@@ -5,6 +5,7 @@ import {
   AlertCircle,
   ArrowLeft,
   ArrowRight,
+  BookOpen,
   CheckCircle2,
   CheckSquare,
   ChevronDown,
@@ -69,6 +70,8 @@ function resolveInitialTypes(s: AppSettings): QuestionTypeItem[] {
   return ["mcq", "true_false"];
 }
 
+export type CreateMode = "quiz" | "journey";
+
 export interface BackgroundGenStatus {
   active: boolean;
   label: string;
@@ -79,13 +82,14 @@ export interface BackgroundGenStatus {
 
 interface QuizGeneratorViewProps {
   settings: AppSettings;
+  initialMode?: CreateMode;
+  modeSignal?: number;
   presetTypes?: QuestionTypeItem[] | null;
   onStatusChange?: (status: BackgroundGenStatus) => void;
   onQuizGenerated: (quiz: QuizSet, timerSeconds: number) => void;
   onJourneyCreated?: (journey: Journey) => void;
 }
 
-const PRESET_COUNTS = [5, 10, 15, 20];
 const QUICK_CHIPS = [
   "Soal teori saja",
   "Semua soal pakai grafik/diagram",
@@ -93,19 +97,22 @@ const QUICK_CHIPS = [
   "Fokus konsep penting & pengecoh realistis",
 ];
 
-type WizardStep = 1 | 2 | 3;
+type WizardStep = 1 | 2 | 3 | 4;
 
 export function QuizGeneratorView({
   settings,
+  initialMode = "quiz",
+  modeSignal = 0,
   presetTypes,
   onStatusChange,
   onQuizGenerated,
   onJourneyCreated,
 }: QuizGeneratorViewProps) {
   const [step, setStep] = useState<WizardStep>(1);
+  const [createMode, setCreateMode] = useState<CreateMode>(initialMode);
   const [showAdvanced, setShowAdvanced] = useState(false);
 
-  // Step 1: Material
+  // Step 2: Material
   const [pastedText, setPastedText] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [parsedText, setParsedText] = useState("");
@@ -115,7 +122,7 @@ export function QuizGeneratorView({
   const [parsing, setParsing] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
 
-  // Step 2: Quiz details
+  // Step 3: Quiz / Journey details
   const [title, setTitle] = useState("");
   const [sourceMode, setSourceMode] = useState<SourceMode>(settings.source_mode);
   const [difficulty, setDifficulty] = useState<Difficulty>(settings.difficulty);
@@ -123,8 +130,12 @@ export function QuizGeneratorView({
     resolveInitialTypes(settings)
   );
   const [visualMode, setVisualMode] = useState<VisualMode>(settings.visual_mode);
-  const [questionCount, setQuestionCount] = useState<number>(settings.question_count);
-  const [countMode, setCountMode] = useState<"fixed" | "all_material" | "journey">("fixed");
+  const [questionCount, setQuestionCount] = useState<number>(() =>
+    Math.max(1, Math.min(50, settings.question_count || 10))
+  );
+  const [countMode, setCountMode] = useState<"fixed" | "all_material">("fixed");
+  const [journeyCountMode, setJourneyCountMode] = useState<"auto" | "manual">("auto");
+  const [journeyStageCount, setJourneyStageCount] = useState<number>(8);
   const [creatingJourney, setCreatingJourney] = useState(false);
   const [timerSeconds, setTimerSeconds] = useState<number>(settings.timer_seconds);
   const [customInstructions, setCustomInstructions] = useState("");
@@ -149,7 +160,7 @@ export function QuizGeneratorView({
     });
   };
 
-  // Step 3: Auto-Plan Blueprint & SSE Generation
+  // Step 4: Auto-Plan Blueprint & SSE Generation
   const [blueprint, setBlueprint] = useState<QuizBlueprint | null>(null);
   const [planning, setPlanning] = useState(false);
   const [generating, setGenerating] = useState(false);
@@ -172,10 +183,28 @@ export function QuizGeneratorView({
   const abortRef = useRef<AbortController | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
 
+  // Sync auto-selected mode when user navigates to Create from Journey vs Quiz
+  useEffect(() => {
+    if (generating || planning || creatingJourney) return;
+    setCreateMode(initialMode);
+    if (modeSignal > 0) {
+      setStep(1);
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [initialMode, modeSignal]);
+
   // Sync live generation / planning status to parent for background floating pill
   useEffect(() => {
     if (!onStatusChange) return;
-    if (planning) {
+    if (creatingJourney) {
+      onStatusChange({
+        active: true,
+        label: "Menyusun Peta Journey & Stage...",
+        generated: 0,
+        target: 0,
+        hasError: false,
+      });
+    } else if (planning) {
       onStatusChange({
         active: true,
         label: "Menganalisis Blueprint 100% Materi...",
@@ -209,6 +238,7 @@ export function QuizGeneratorView({
       });
     }
   }, [
+    creatingJourney,
     error,
     generating,
     lastAction,
@@ -224,7 +254,7 @@ export function QuizGeneratorView({
     if (!selected || selected.length === 0) return;
     const nextFiles = [...files, ...Array.from(selected)];
     setFiles(nextFiles);
-    await runParse(nextFiles, pastedText);
+    await runParse(nextFiles);
   };
 
   const removeFile = async (idx: number) => {
@@ -236,11 +266,11 @@ export function QuizGeneratorView({
       setPdfImages([]);
       setParseWarnings([]);
     } else {
-      await runParse(nextFiles, pastedText);
+      await runParse(nextFiles);
     }
   };
 
-  const runParse = async (targetFiles: File[], text: string) => {
+  const runParse = async (targetFiles: File[]) => {
     if (targetFiles.length === 0) return;
     setParsing(true);
     setError(null);
@@ -252,43 +282,42 @@ export function QuizGeneratorView({
       setPdfImages(res.pdf_images);
       setParseWarnings(res.warnings);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Gagal membaca file.");
+      setError(e instanceof Error ? e.message : "Gagal mengekstrak dokumen.");
     } finally {
       setParsing(false);
     }
   };
 
   const getEffectiveSourceSections = (): SourceSection[] => {
-    const list: SourceSection[] = [];
-    if (pastedText.trim()) {
-      list.push({
+    const sections: SourceSection[] = [...parsedFileSections];
+    const trimmed = pastedText.trim();
+    if (trimmed) {
+      sections.push({
         name: "Catatan Teks",
-        text: pastedText.trim(),
-        char_count: pastedText.trim().length,
+        text: trimmed,
+        char_count: trimmed.length,
       });
     }
-    list.push(...parsedFileSections);
-    return list;
+    return sections;
   };
 
-  const getEffectiveSourceText = (): string => {
-    const secs = getEffectiveSourceSections();
-    if (secs.length > 0) {
-      return secs.map((s) => s.text).join("\n\n");
+  const getEffectiveSourceText = () => {
+    if (parsedText.trim() && pastedText.trim()) {
+      return `${parsedText.trim()}\n\n=== CATATAN TEKS ===\n${pastedText.trim()}`;
     }
-    if (files.length > 0 && parsedText.trim()) {
+    if (parsedText.trim()) {
       return parsedText.trim();
     }
     return pastedText.trim();
   };
 
-  const handleNextToStep2 = () => {
+  const handleNextToStep3 = () => {
     setError(null);
     if (!getEffectiveSourceText()) {
       setError("Upload minimal 1 dokumen atau tempel teks materi terlebih dahulu.");
       return;
     }
-    setStep(2);
+    setStep(3);
   };
 
   const handleCreateJourney = async () => {
@@ -296,10 +325,10 @@ export function QuizGeneratorView({
     const source = getEffectiveSourceText();
     if (!source) {
       setError("Materi masih kosong.");
-      setStep(1);
+      setStep(2);
       return;
     }
-    setStep(3);
+    setStep(4);
     setCreatingJourney(true);
     try {
       const journey = await createJourney({
@@ -311,7 +340,10 @@ export function QuizGeneratorView({
         question_type: questionTypes.join(","),
         question_types: questionTypes,
         visual_mode: visualMode,
-        questions_per_stage: Math.max(5, Math.min(15, questionCount || 8)),
+        questions_per_stage:
+          journeyCountMode === "auto"
+            ? 0
+            : Math.max(3, Math.min(25, journeyStageCount || 8)),
         custom_instructions: customInstructions,
         pdf_images: pdfImages,
       });
@@ -330,13 +362,13 @@ export function QuizGeneratorView({
     const source = getEffectiveSourceText();
     if (!source) {
       setError("Materi masih kosong.");
-      setStep(1);
+      setStep(2);
       return;
     }
 
     setLastAction("blueprint");
     if (!isRetry) setRetryAttempt(0);
-    setStep(3);
+    setStep(4);
     setPlanning(true);
     try {
       const bp = await planBlueprint({
@@ -402,7 +434,7 @@ export function QuizGeneratorView({
     const source = getEffectiveSourceText();
     if (!source) {
       setError("Masukkan teks materi atau upload dokumen terlebih dahulu.");
-      setStep(1);
+      setStep(2);
       return;
     }
     if (useBlueprint) {
@@ -417,41 +449,39 @@ export function QuizGeneratorView({
 
     setLastAction("generate");
     if (!isResume) setRetryAttempt(0);
-    setStep(3);
+    setStep(4);
     const controller = new AbortController();
     abortRef.current = controller;
     setGenerating(true);
 
     const existingQs = isResume ? [...partialQuestions] : [];
     const startBatch = isResume && resumeContext ? resumeContext.nextBatch : 1;
-    const targetTotal = useBlueprint ? useBlueprint.total_questions : questionCount;
 
     if (!isResume) {
       setPartialQuestions([]);
+      setResumeContext(null);
       setPartialMeta({
-        title: title || useBlueprint?.suggested_title || "Kuis Latihan",
+        title: title.trim() || useBlueprint?.suggested_title || "",
         summary: useBlueprint?.summary || "",
-      });
-      setResumeContext({
-        nextBatch: 1,
-        totalBatches: Math.max(1, Math.ceil(targetTotal / (useBlueprint ? 15 : 20))),
-        targetTotal,
-        blueprint: useBlueprint,
       });
     }
 
+    const totalTarget = useBlueprint
+      ? useBlueprint.topics
+          .filter((t) => t.enabled)
+          .reduce((s, t) => s + t.question_count, 0)
+      : questionCount;
+
     setProgress({
       batch: startBatch,
-      total_batches: resumeContext?.totalBatches || 1,
-      label: isResume ? `Melanjutkan dari batch ${startBatch}...` : "Menghubungkan ke AI...",
+      total_batches: isResume && resumeContext ? resumeContext.totalBatches : 1,
+      label: isResume ? `Melanjutkan Batch ${startBatch}` : "Mempersiapkan AI",
       generated_so_far: existingQs.length,
-      target_total: targetTotal,
+      target_total: totalTarget,
       message: isResume
-        ? `Melanjutkan generate dari batch ${startBatch} (${existingQs.length}/${targetTotal} soal sudah siap)...`
-        : "Memulai proses pembuatan soal...",
+        ? `Melanjutkan dari soal ke-${existingQs.length + 1} (Batch ${startBatch})...`
+        : "Menghubungkan ke AI & memproses materi...",
     });
-
-    const collected: QuizQuestion[] = [...existingQs];
 
     try {
       await streamGenerateQuiz(
@@ -464,7 +494,7 @@ export function QuizGeneratorView({
           question_type: questionTypes.join(","),
           question_types: questionTypes,
           visual_mode: visualMode,
-          question_count: targetTotal,
+          question_count: totalTarget,
           custom_instructions: customInstructions,
           pdf_images: pdfImages,
           blueprint: useBlueprint,
@@ -472,19 +502,15 @@ export function QuizGeneratorView({
           start_batch: startBatch,
         },
         {
-          onProgress: (ev) => {
-            setProgress(ev);
-            setResumeContext((prev) => ({
-              nextBatch: ev.batch,
-              totalBatches: ev.total_batches,
-              targetTotal: ev.target_total,
-              blueprint: useBlueprint ?? prev?.blueprint ?? null,
-            }));
-          },
+          onProgress: (ev) => setProgress(ev),
           onBatchQuestions: (data) => {
-            collected.push(...data.questions);
-            setPartialQuestions([...collected]);
-            setPartialMeta({ title: data.title, summary: data.summary });
+            setPartialQuestions((prev) => [...prev, ...data.questions]);
+            if (data.title || data.summary) {
+              setPartialMeta((prev) => ({
+                title: data.title || prev.title,
+                summary: data.summary || prev.summary,
+              }));
+            }
             setResumeContext({
               nextBatch: data.batch + 1,
               totalBatches: data.total_batches,
@@ -616,43 +642,49 @@ export function QuizGeneratorView({
   const charCount = getEffectiveSourceText().length;
   const sourceCount = getEffectiveSourceSections().length;
   const stepLabels = [
-    { num: 1 as WizardStep, title: "Materi" },
-    { num: 2 as WizardStep, title: "Detail Kuis" },
-    { num: 3 as WizardStep, title: "Generate" },
+    { num: 1 as WizardStep, title: "Mode" },
+    { num: 2 as WizardStep, title: "Materi" },
+    { num: 3 as WizardStep, title: createMode === "journey" ? "Detail Journey" : "Detail Kuis" },
+    { num: 4 as WizardStep, title: "Generate" },
   ];
 
   return (
     <div className="max-w-2xl mx-auto space-y-6">
       {/* Sticky Guided Wizard Progress Header (always follows on scroll) */}
       <div className="sticky top-14 sm:top-16 z-20 -mx-3 sm:-mx-4 px-3 sm:px-4 py-3 bg-[#F8F9FE]/92 dark:bg-[#121121]/92 backdrop-blur-md border-b border-[#ECECF6] dark:border-[#2B2944] space-y-2.5">
-        <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center justify-between gap-1.5 sm:gap-2">
           {stepLabels.map((s) => {
             const isCurrent = step === s.num;
             const isDone = step > s.num;
             const canJump =
               !generating &&
               !planning &&
-              (s.num === 1 || (s.num === 2 && charCount > 0));
+              !creatingJourney &&
+              (s.num === 1 || s.num === 2 || (s.num === 3 && charCount > 0));
             return (
               <button
                 key={s.num}
                 type="button"
                 disabled={!canJump}
                 onClick={() => canJump && setStep(s.num)}
-                className={`flex items-center gap-2 text-xs font-extrabold transition ${
+                className={`flex items-center gap-1.5 text-[11px] sm:text-xs font-extrabold transition ${
                   canJump ? "cursor-pointer" : "cursor-default"
                 } ${
                   isCurrent
-                    ? "text-[#6949FF] dark:text-[#B9ABFF]"
+                    ? createMode === "journey"
+                      ? "text-amber-600 dark:text-amber-400"
+                      : "text-[#6949FF] dark:text-[#B9ABFF]"
                     : isDone
                     ? "text-emerald-600 dark:text-emerald-400"
                     : "text-slate-400"
                 }`}
               >
                 <span
-                  className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-black ${
+                  className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-black shrink-0 ${
                     isCurrent
-                      ? "bg-[#6949FF] text-white shadow-sm shadow-[#6949FF]/40"
+                      ? createMode === "journey"
+                        ? "bg-amber-500 text-slate-950 shadow-sm shadow-amber-500/40"
+                        : "bg-[#6949FF] text-white shadow-sm shadow-[#6949FF]/40"
                       : isDone
                       ? "bg-emerald-500 text-white"
                       : "bg-slate-200 dark:bg-[#2B2944] text-slate-500 dark:text-slate-400"
@@ -660,15 +692,19 @@ export function QuizGeneratorView({
                 >
                   {isDone ? "✓" : s.num}
                 </span>
-                <span>{s.title}</span>
+                <span className="truncate">{s.title}</span>
               </button>
             );
           })}
         </div>
         <div className="w-full h-2 rounded-full bg-slate-200 dark:bg-[#2B2944] overflow-hidden">
           <div
-            className="h-full rounded-full bg-gradient-to-r from-[#6949FF] to-[#A48BFF] transition-all duration-300"
-            style={{ width: `${(step / 3) * 100}%` }}
+            className={`h-full rounded-full transition-all duration-300 ${
+              createMode === "journey"
+                ? "bg-gradient-to-r from-amber-500 to-orange-400"
+                : "bg-gradient-to-r from-[#6949FF] to-[#A48BFF]"
+            }`}
+            style={{ width: `${(step / 4) * 100}%` }}
           />
         </div>
       </div>
@@ -762,16 +798,195 @@ export function QuizGeneratorView({
         </div>
       )}
 
-      {/* ==================== STEP 1: INPUT MATERI ==================== */}
+      {/* ==================== STEP 1: PILIH MODE (KUIS vs JOURNEY) ==================== */}
       {step === 1 && (
         <div className="card-surface rounded-3xl p-5 sm:p-7 space-y-5">
           <div className="space-y-1">
             <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#6949FF] dark:text-[#9D85FF]">
-              <FileText className="w-4 h-4" />
-              <span>Langkah 1 dari 2</span>
+              <Sparkles className="w-4 h-4" />
+              <span>Langkah 1 dari 3</span>
             </div>
             <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">
-              Materi apa yang mau kamu latih?
+              Mau buat apa hari ini?
+            </h1>
+            <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
+              Pilih mode latihan yang paling cocok dengan gaya belajarmu.
+            </p>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+            {/* Mode Kuis (Solid Fill Card) */}
+            <button
+              type="button"
+              onClick={() => setCreateMode("quiz")}
+              className={`relative rounded-3xl p-5 text-left transition-all duration-200 cursor-pointer flex flex-col justify-between gap-4 ${
+                createMode === "quiz"
+                  ? "bg-[#6949FF] text-white shadow-[0_12px_28px_rgba(105,73,255,0.34)] -translate-y-0.5"
+                  : "bg-[#EFEFF8] dark:bg-[#232138] text-slate-900 dark:text-white hover:bg-[#E7E6F5] dark:hover:bg-[#2A2845]"
+              }`}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div
+                  className={`w-12 h-12 rounded-2xl flex items-center justify-center transition ${
+                    createMode === "quiz"
+                      ? "bg-white/20 text-white"
+                      : "bg-[#6949FF]/15 text-[#6949FF] dark:text-[#9D85FF]"
+                  }`}
+                >
+                  <BookOpen className="w-6 h-6" />
+                </div>
+                <span
+                  className={`w-6 h-6 rounded-full flex items-center justify-center transition ${
+                    createMode === "quiz"
+                      ? "bg-white text-[#6949FF]"
+                      : "bg-slate-300/60 dark:bg-white/10"
+                  }`}
+                >
+                  {createMode === "quiz" && <CheckCircle2 className="w-4 h-4" />}
+                </span>
+              </div>
+              <div className="space-y-1.5">
+                <div className="text-base font-black">
+                  Mode Kuis
+                </div>
+                <p
+                  className={`text-xs leading-relaxed ${
+                    createMode === "quiz"
+                      ? "text-white/85"
+                      : "text-slate-600 dark:text-slate-300"
+                  }`}
+                >
+                  Langsung buat 1 set kuis siap main (jumlah soal bebas atau 100% materi) lengkap dengan Study Sheet &amp; Flashcard.
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                <span
+                  className={`text-[10px] font-extrabold px-2.5 py-1 rounded-full ${
+                    createMode === "quiz"
+                      ? "bg-white/20 text-white"
+                      : "bg-[#6949FF]/12 text-[#6949FF] dark:text-[#C4B5FF]"
+                  }`}
+                >
+                  Cepat &amp; Langsung
+                </span>
+                <span
+                  className={`text-[10px] font-extrabold px-2.5 py-1 rounded-full ${
+                    createMode === "quiz"
+                      ? "bg-white/15 text-white/95"
+                      : "bg-white/80 dark:bg-[#19182B] text-slate-600 dark:text-slate-300"
+                  }`}
+                >
+                  100% Materi
+                </span>
+              </div>
+            </button>
+
+            {/* Mode Journey (Solid Fill Card) */}
+            <button
+              type="button"
+              onClick={() => setCreateMode("journey")}
+              className={`relative rounded-3xl p-5 text-left transition-all duration-200 cursor-pointer flex flex-col justify-between gap-4 ${
+                createMode === "journey"
+                  ? "bg-[#F59E0B] text-slate-950 shadow-[0_12px_28px_rgba(245,158,11,0.32)] -translate-y-0.5"
+                  : "bg-[#EFEFF8] dark:bg-[#232138] text-slate-900 dark:text-white hover:bg-[#E7E6F5] dark:hover:bg-[#2A2845]"
+              }`}
+            >
+              <div className="flex items-start justify-between gap-2">
+                <div
+                  className={`w-12 h-12 rounded-2xl flex items-center justify-center transition ${
+                    createMode === "journey"
+                      ? "bg-slate-950/15 text-slate-950"
+                      : "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+                  }`}
+                >
+                  <Compass className="w-6 h-6" />
+                </div>
+                <span
+                  className={`w-6 h-6 rounded-full flex items-center justify-center transition ${
+                    createMode === "journey"
+                      ? "bg-slate-950 text-[#F59E0B]"
+                      : "bg-slate-300/60 dark:bg-white/10"
+                  }`}
+                >
+                  {createMode === "journey" && <CheckCircle2 className="w-4 h-4" />}
+                </span>
+              </div>
+              <div className="space-y-1.5">
+                <div className="text-base font-black">
+                  Mode Journey
+                </div>
+                <p
+                  className={`text-xs leading-relaxed ${
+                    createMode === "journey"
+                      ? "text-slate-950/80 font-medium"
+                      : "text-slate-600 dark:text-slate-300"
+                  }`}
+                >
+                  Pecah materi besar jadi beberapa Stage berprogres ala Duolingo + Boss Stage akhir. Cocok untuk belajar bertahap!
+                </p>
+              </div>
+              <div className="flex flex-wrap gap-1.5">
+                <span
+                  className={`text-[10px] font-extrabold px-2.5 py-1 rounded-full ${
+                    createMode === "journey"
+                      ? "bg-slate-950/15 text-slate-950"
+                      : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
+                  }`}
+                >
+                  Bertahap per Stage
+                </span>
+                <span
+                  className={`text-[10px] font-extrabold px-2.5 py-1 rounded-full ${
+                    createMode === "journey"
+                      ? "bg-slate-950/10 text-slate-950"
+                      : "bg-white/80 dark:bg-[#19182B] text-slate-600 dark:text-slate-300"
+                  }`}
+                >
+                  Bintang &amp; Boss
+                </span>
+              </div>
+            </button>
+          </div>
+
+          <div className="pt-1">
+            <button
+              type="button"
+              onClick={() => setStep(2)}
+              className={`w-full h-12 inline-flex items-center justify-center gap-2 text-sm font-extrabold cursor-pointer ${
+                createMode === "journey" ? "btn-pill-amber" : "btn-pill-primary"
+              }`}
+            >
+              <span>
+                Lanjut Input Materi ({createMode === "journey" ? "Mode Journey" : "Mode Kuis"})
+              </span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== STEP 2: INPUT MATERI ==================== */}
+      {step === 2 && (
+        <div className="card-surface rounded-3xl p-5 sm:p-7 space-y-5">
+          <div className="space-y-1">
+            <button
+              type="button"
+              onClick={() => setStep(1)}
+              className="inline-flex items-center gap-1 text-xs font-bold text-slate-500 hover:text-[#6949FF] transition cursor-pointer mb-1"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              <span>
+                Ganti Mode ({createMode === "journey" ? "Mode Journey" : "Mode Kuis"})
+              </span>
+            </button>
+            <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#6949FF] dark:text-[#9D85FF]">
+              <FileText className="w-4 h-4" />
+              <span>Langkah 2 dari 3</span>
+            </div>
+            <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">
+              {createMode === "journey"
+                ? "Materi apa yang mau dijadikan Journey?"
+                : "Materi apa yang mau kamu latih?"}
             </h1>
             <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
               Drag &amp; drop dokumen belajarmu atau tempel catatan langsung di bawah.
@@ -903,31 +1118,39 @@ export function QuizGeneratorView({
             <button
               type="button"
               disabled={parsing || charCount === 0}
-              onClick={handleNextToStep2}
-              className="btn-pill-primary w-full h-12 inline-flex items-center justify-center gap-2 text-sm font-extrabold disabled:opacity-45 cursor-pointer"
+              onClick={handleNextToStep3}
+              className={`w-full h-12 inline-flex items-center justify-center gap-2 text-sm font-extrabold disabled:opacity-45 cursor-pointer ${
+                createMode === "journey" ? "btn-pill-amber" : "btn-pill-primary"
+              }`}
             >
-              <span>Lanjut ke Detail Kuis</span>
+              <span>
+                {createMode === "journey"
+                  ? "Lanjut ke Detail Journey"
+                  : "Lanjut ke Detail Kuis"}
+              </span>
               <ArrowRight className="w-4 h-4" />
             </button>
           </div>
         </div>
       )}
 
-      {/* ==================== STEP 2: DETAIL KUIS ==================== */}
-      {step === 2 && (
+      {/* ==================== STEP 3: DETAIL KUIS / JOURNEY ==================== */}
+      {step === 3 && (
         <div className="card-surface rounded-3xl p-5 sm:p-7 space-y-6">
           <div className="flex items-start justify-between gap-3">
             <div className="space-y-1">
               <button
                 type="button"
-                onClick={() => setStep(1)}
+                onClick={() => setStep(2)}
                 className="inline-flex items-center gap-1 text-xs font-bold text-slate-500 hover:text-[#6949FF] transition cursor-pointer mb-1"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>Ubah Materi ({charCount.toLocaleString("id-ID")} karakter)</span>
               </button>
               <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">
-                Atur gaya kuis yang kamu mau
+                {createMode === "journey"
+                  ? "Atur gaya Journey yang kamu mau"
+                  : "Atur gaya kuis yang kamu mau"}
               </h1>
               <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
                 Cukup pilih 4 hal utama ini, lalu langsung mulai!
@@ -973,80 +1196,141 @@ export function QuizGeneratorView({
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <div className="space-y-2">
               <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                2. Jumlah Soal
+                {createMode === "journey"
+                  ? "2. Jumlah Soal per Stage"
+                  : "2. Jumlah Soal"}
               </label>
-              <div className="flex flex-wrap items-center gap-1.5">
-                {PRESET_COUNTS.map((n) => (
-                  <button
-                    key={n}
-                    type="button"
-                    onClick={() => {
-                      setCountMode("fixed");
-                      setQuestionCount(n);
-                    }}
-                    className={`px-3 py-2 rounded-full text-xs font-extrabold border transition cursor-pointer ${
-                      countMode === "fixed" && questionCount === n
-                        ? "bg-[#6949FF] border-[#6949FF] text-white"
-                        : "border-[#ECECF6] dark:border-[#2B2944] text-slate-700 dark:text-slate-300"
+
+              {createMode === "journey" ? (
+                <div className="flex flex-col gap-2.5">
+                  <div
+                    onClick={() => setJourneyCountMode("manual")}
+                    className={`rounded-2xl border-2 p-3.5 space-y-2.5 transition cursor-pointer ${
+                      journeyCountMode === "manual"
+                        ? "border-amber-500 bg-amber-500/8"
+                        : "border-[#ECECF6] dark:border-[#2B2944] bg-[#F8F9FE] dark:bg-[#141326] opacity-60 hover:opacity-85"
                     }`}
                   >
-                    {n}
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="text-xs font-bold text-slate-600 dark:text-slate-300">
+                        Atur Manual
+                      </span>
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full text-xs font-black ${
+                          journeyCountMode === "manual"
+                            ? "bg-amber-500 text-slate-950"
+                            : "bg-slate-200 dark:bg-[#2B2944] text-slate-600 dark:text-slate-300"
+                        }`}
+                      >
+                        {journeyStageCount} Soal / Stage
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={3}
+                      max={25}
+                      step={1}
+                      value={journeyStageCount}
+                      onChange={(e) => {
+                        setJourneyCountMode("manual");
+                        setJourneyStageCount(Number(e.target.value));
+                      }}
+                      className="w-full h-2 rounded-full accent-amber-500 cursor-pointer"
+                    />
+                    <div className="flex items-center justify-between text-[10px] font-bold text-slate-400">
+                      <span>3</span>
+                      <span>14</span>
+                      <span>25</span>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setJourneyCountMode((m) => (m === "auto" ? "manual" : "auto"))
+                    }
+                    className={`w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-2xl text-xs font-extrabold border-2 transition cursor-pointer ${
+                      journeyCountMode === "auto"
+                        ? "bg-amber-500 border-amber-500 text-slate-950 shadow-sm shadow-amber-500/30"
+                        : "border-amber-500/35 bg-amber-500/10 text-amber-600 dark:text-amber-300 hover:bg-amber-500/20"
+                    }`}
+                  >
+                    <Sparkles className="w-3.5 h-3.5" />
+                    <span>Otomatis (AI)</span>
                   </button>
-                ))}
-                <input
-                  type="number"
-                  min={1}
-                  max={200}
-                  value={questionCount}
-                  onFocus={() => setCountMode("fixed")}
-                  onChange={(e) => {
-                    setCountMode("fixed");
-                    setQuestionCount(Math.max(1, Math.min(200, Number(e.target.value) || 1)));
-                  }}
-                  className={`w-16 rounded-full border px-2 py-2 text-xs font-extrabold text-center transition ${
-                    countMode === "fixed" && !PRESET_COUNTS.includes(questionCount)
-                      ? "border-[#6949FF] bg-[#6949FF]/10 text-[#6949FF] dark:text-[#C4B5FF]"
-                      : "border-[#ECECF6] dark:border-[#2B2944] bg-[#F8F9FE] dark:bg-[#141326]"
-                  }`}
-                />
-                <button
-                  type="button"
-                  onClick={() => setCountMode("all_material")}
-                  className={`inline-flex items-center gap-1 px-3 py-2 rounded-full text-xs font-extrabold border transition cursor-pointer ${
-                    countMode === "all_material"
-                      ? "bg-[#6949FF] border-[#6949FF] text-white shadow-sm shadow-[#6949FF]/30"
-                      : "border-[#6949FF]/40 bg-[#6949FF]/10 text-[#6949FF] dark:text-[#C4B5FF] hover:bg-[#6949FF]/20"
-                  }`}
-                >
-                  <Layers className="w-3.5 h-3.5" />
-                  <span>100% Materi</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setCountMode("journey")}
-                  className={`inline-flex items-center gap-1 px-3 py-2 rounded-full text-xs font-extrabold border transition cursor-pointer ${
-                    countMode === "journey"
-                      ? "bg-amber-500 border-amber-500 text-slate-950 shadow-sm shadow-amber-500/30"
-                      : "border-amber-500/40 bg-amber-500/10 text-amber-600 dark:text-amber-300 hover:bg-amber-500/20"
-                  }`}
-                >
-                  <Compass className="w-3.5 h-3.5" />
-                  <span>Mode Journey</span>
-                </button>
-              </div>
-              {countMode === "journey" ? (
-                <p className="text-[11px] font-semibold text-amber-600 dark:text-amber-300">
-                  Materi dipecah jadi beberapa Stage berprogres (+ Boss Stage). Soal dibuat on-demand saat mulai tiap Stage!
-                </p>
-              ) : countMode === "all_material" ? (
-                <p className="text-[11px] font-semibold text-[#6949FF] dark:text-[#B9ABFF]">
-                  Semua sub-topik dari seluruh materi akan dianalisis ke Blueprint dulu (tanpa batasan jumlah).
-                </p>
-              ) : sourceCount >= 2 ? (
-                <p className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
-                  ✓ {questionCount} soal otomatis dibagi sama rata ke {sourceCount} sumber materi.
-                </p>
-              ) : null}
+
+                  <p className="text-[11px] font-semibold text-amber-600 dark:text-amber-300">
+                    {journeyCountMode === "auto"
+                      ? "AI otomatis menyesuaikan jumlah soal tiap Stage sesuai kepadatan materinya (+ Boss Stage)."
+                      : `Setiap Stage reguler akan berisi ${journeyStageCount} soal (+ Boss Stage lebih menantang).`}
+                  </p>
+                </div>
+              ) : (
+                <div className="flex flex-col gap-2.5">
+                  <div
+                    onClick={() => setCountMode("fixed")}
+                    className={`rounded-2xl border-2 p-3.5 space-y-2.5 transition cursor-pointer ${
+                      countMode === "fixed"
+                        ? "border-[#6949FF] bg-[#6949FF]/8"
+                        : "border-[#ECECF6] dark:border-[#2B2944] bg-[#F8F9FE] dark:bg-[#141326] opacity-60 hover:opacity-85"
+                    }`}
+                  >
+                    <div className="flex items-center justify-center gap-2">
+                      <span
+                        className={`px-2.5 py-0.5 rounded-full text-xs font-black ${
+                          countMode === "fixed"
+                            ? "bg-[#6949FF] text-white"
+                            : "bg-slate-200 dark:bg-[#2B2944] text-slate-600 dark:text-slate-300"
+                        }`}
+                      >
+                        {questionCount} Soal
+                      </span>
+                    </div>
+                    <input
+                      type="range"
+                      min={1}
+                      max={50}
+                      step={1}
+                      value={Math.max(1, Math.min(50, questionCount))}
+                      onChange={(e) => {
+                        setCountMode("fixed");
+                        setQuestionCount(Number(e.target.value));
+                      }}
+                      className="w-full h-2 rounded-full accent-[#6949FF] cursor-pointer"
+                    />
+                    <div className="flex items-center justify-between text-[10px] font-bold text-slate-400">
+                      <span>1</span>
+                      <span>25</span>
+                      <span>50</span>
+                    </div>
+                  </div>
+
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setCountMode((m) => (m === "all_material" ? "fixed" : "all_material"))
+                    }
+                    className={`w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-2xl text-xs font-extrabold border-2 transition cursor-pointer ${
+                      countMode === "all_material"
+                        ? "bg-[#6949FF] border-[#6949FF] text-white shadow-sm shadow-[#6949FF]/30"
+                        : "border-[#6949FF]/35 bg-[#6949FF]/10 text-[#6949FF] dark:text-[#C4B5FF] hover:bg-[#6949FF]/20"
+                    }`}
+                  >
+                    <Layers className="w-3.5 h-3.5" />
+                    <span>100% Materi</span>
+                  </button>
+
+                  {countMode === "all_material" ? (
+                    <p className="text-[11px] font-semibold text-[#6949FF] dark:text-[#B9ABFF]">
+                      Semua sub-topik dari seluruh materi akan dianalisis ke Blueprint dulu (tanpa batasan jumlah).
+                    </p>
+                  ) : sourceCount >= 2 ? (
+                    <p className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
+                      ✓ {questionCount} soal otomatis dibagi sama rata ke {sourceCount} sumber materi.
+                    </p>
+                  ) : null}
+                </div>
+              )}
             </div>
 
             <div className="space-y-2">
@@ -1125,7 +1409,9 @@ export function QuizGeneratorView({
               <div className="px-4 pb-4 pt-2 border-t border-[#ECECF6] dark:border-[#2B2944] space-y-4">
                 <div>
                   <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">
-                    Judul Kuis (Opsional)
+                    {createMode === "journey"
+                      ? "Judul Journey (Opsional)"
+                      : "Judul Kuis (Opsional)"}
                   </label>
                   <input
                     type="text"
@@ -1206,7 +1492,7 @@ export function QuizGeneratorView({
 
           {/* Single Clean Primary Action Button */}
           <div className="pt-1">
-            {countMode === "journey" ? (
+            {createMode === "journey" ? (
               <button
                 type="button"
                 onClick={handleCreateJourney}
@@ -1240,8 +1526,8 @@ export function QuizGeneratorView({
         </div>
       )}
 
-      {/* ==================== STEP 3: BLUEPRINT REVIEW / GENERATING ==================== */}
-      {step === 3 && (
+      {/* ==================== STEP 4: BLUEPRINT REVIEW / GENERATING ==================== */}
+      {step === 4 && (
         <div className="space-y-5">
           {/* Planning / Creating Journey Spinner */}
           {(planning || creatingJourney) && (
@@ -1414,7 +1700,7 @@ export function QuizGeneratorView({
                   type="button"
                   onClick={() => {
                     setBlueprint(null);
-                    setStep(2);
+                    setStep(3);
                   }}
                   className="btn-pill-soft px-5 py-2.5 text-xs font-extrabold cursor-pointer"
                 >
@@ -1433,11 +1719,11 @@ export function QuizGeneratorView({
           )}
 
           {/* Back button when stopped/errored without blueprint */}
-          {!generating && !planning && !blueprint && (
+          {!generating && !planning && !creatingJourney && !blueprint && (
             <div className="flex justify-center">
               <button
                 type="button"
-                onClick={() => setStep(2)}
+                onClick={() => setStep(3)}
                 className="btn-pill-soft inline-flex items-center gap-1.5 px-5 py-2.5 text-xs font-extrabold cursor-pointer"
               >
                 <ArrowLeft className="w-4 h-4" />

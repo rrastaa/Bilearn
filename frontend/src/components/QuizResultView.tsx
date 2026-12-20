@@ -3,10 +3,12 @@
 import {
   BookOpen,
   CheckCircle2,
+  Compass,
   Download,
   Flame,
   Printer,
   RotateCcw,
+  Star,
   Target,
   Trophy,
   XCircle,
@@ -19,6 +21,7 @@ import type { AttemptAnswer, QuizQuestion, QuizSet } from "@/lib/types";
 interface QuizResultViewProps {
   quiz: QuizSet;
   playedQuestions: QuizQuestion[];
+  isJourneyMode?: boolean;
   result: {
     score: number;
     correctCount: number;
@@ -35,6 +38,7 @@ interface QuizResultViewProps {
 export function QuizResultView({
   quiz,
   playedQuestions,
+  isJourneyMode = false,
   result,
   onReplayAll,
   onReplayWrong,
@@ -45,6 +49,9 @@ export function QuizResultView({
     result.totalCount > 0
       ? Math.round((result.correctCount / result.totalCount) * 100)
       : 0;
+
+  const earnedStars =
+    accuracy >= 95 ? 3 : accuracy >= 80 ? 2 : accuracy >= 60 ? 1 : 0;
 
   const answerMap = new Map(result.answers.map((a) => [a.question_id, a]));
   const wrongQuestions = playedQuestions.filter((q) => {
@@ -82,6 +89,42 @@ export function QuizResultView({
             </button>
           </div>
         </div>
+
+        {/* Journey Stage Star Celebration */}
+        {isJourneyMode && (
+          <div className="mt-5 rounded-2xl bg-black/20 p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="flex items-center gap-1.5">
+                {[1, 2, 3].map((n) => (
+                  <Star
+                    key={n}
+                    className={`w-7 h-7 transition-transform ${
+                      n <= earnedStars
+                        ? "text-amber-300 fill-amber-300 scale-110 drop-shadow-[0_2px_8px_rgba(251,191,36,0.6)]"
+                        : "text-white/25"
+                    }`}
+                  />
+                ))}
+              </div>
+              <div>
+                <div className="text-sm font-black text-white">
+                  {earnedStars === 3
+                    ? "Sempurna! 3 Bintang Diraih!"
+                    : earnedStars === 2
+                    ? "Hebat! 2 Bintang Diraih!"
+                    : earnedStars === 1
+                    ? "Stage Lulus! 1 Bintang Diraih!"
+                    : "Belum Lulus Stage (0 Bintang)"}
+                </div>
+                <div className="text-xs text-white/80">
+                  {earnedStars >= 1
+                    ? "Stage berikutnya di peta Journey sudah terbuka!"
+                    : "Capai akurasi minimal 60% untuk lulus dan membuka Stage berikutnya."}
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
 
         <div className="grid grid-cols-3 gap-2 sm:gap-4 mt-5 sm:mt-6">
           <div className="rounded-2xl bg-black/20 p-3 sm:p-4">
@@ -134,20 +177,23 @@ export function QuizResultView({
             <RotateCcw className="w-4 h-4" />
             <span>Main Ulang Semua</span>
           </button>
-          <button
-            type="button"
-            onClick={onOpenStudySheet}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-white/15 hover:bg-white/25 text-white font-bold transition cursor-pointer"
-          >
-            <BookOpen className="w-4 h-4" />
-            <span>Lihat Study Sheet</span>
-          </button>
+          {!isJourneyMode && (
+            <button
+              type="button"
+              onClick={onOpenStudySheet}
+              className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-white/15 hover:bg-white/25 text-white font-bold transition cursor-pointer"
+            >
+              <BookOpen className="w-4 h-4" />
+              <span>Lihat Study Sheet</span>
+            </button>
+          )}
           <button
             type="button"
             onClick={onBackToLibrary}
-            className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-black/20 hover:bg-black/30 text-white font-bold transition cursor-pointer"
+            className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-black/25 hover:bg-black/35 text-white font-extrabold transition cursor-pointer"
           >
-            <span>Ke Quiz Library</span>
+            {isJourneyMode && <Compass className="w-4 h-4" />}
+            <span>{isJourneyMode ? "Kembali ke Journey" : "Ke Quiz Library"}</span>
           </button>
         </div>
       </div>

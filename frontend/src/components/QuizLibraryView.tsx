@@ -30,7 +30,7 @@ interface QuizLibraryViewProps {
   onDeleteQuiz: (quizId: string) => void;
   onOpenJourney: (journeyId: string) => void;
   onDeleteJourney: (journeyId: string) => void;
-  onCreateNew: () => void;
+  onCreateNew: (mode: "quiz" | "journey") => void;
 }
 
 export function QuizLibraryView({
@@ -67,62 +67,36 @@ export function QuizLibraryView({
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <h1 className="text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2">
-          
-            <span>Quiz Library</span>
+            <span>{tab === "journeys" ? "Journey Library" : "Quiz Library"}</span>
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
-            Klik kartu mana saja untuk membuka Study Sheet atau langsung mainkan kuisnya.
+            {tab === "journeys"
+              ? "Pilih Journey untuk melanjutkan perjalanan belajarmu dari Stage terakhir."
+              : "Klik kartu mana saja untuk membuka Study Sheet atau langsung mainkan kuisnya."}
           </p>
         </div>
 
         <button
           type="button"
-          onClick={onCreateNew}
-          className="w-full md:w-fit justify-center btn-pill-primary inline-flex items-center gap-2 px-5 py-2.5 text-sm font-extrabold cursor-pointer"
+          onClick={() => onCreateNew(tab === "journeys" ? "journey" : "quiz")}
+          className={`w-full md:w-fit justify-center inline-flex items-center gap-2 px-5 py-2.5 text-sm font-extrabold cursor-pointer ${
+            tab === "journeys" ? "btn-pill-amber" : "btn-pill-primary"
+          }`}
         >
           <Plus className="w-4 h-4 stroke-[2.75]" />
-          <span>Buat Kuis Baru</span>
+          <span>{tab === "journeys" ? "Buat Journey Baru" : "Buat Kuis Baru"}</span>
         </button>
       </div>
 
-      {/* Segmented Tabs: Kuis | Journey */}
-      <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-        <div className="inline-flex p-1 rounded-full card-surface shrink-0">
-          <button
-            type="button"
-            onClick={() => setTab("quizzes")}
-            className={`px-5 py-2 rounded-full text-xs font-extrabold transition cursor-pointer ${
-              tab === "quizzes"
-                ? "bg-[#6949FF] text-white shadow-sm"
-                : "text-slate-600 dark:text-slate-300 hover:text-[#6949FF]"
-            }`}
-          >
-            Kuis ({quizzes.length})
-          </button>
-          <button
-            type="button"
-            onClick={() => setTab("journeys")}
-            className={`inline-flex items-center gap-1.5 px-5 py-2 rounded-full text-xs font-extrabold transition cursor-pointer ${
-              tab === "journeys"
-                ? "bg-[#6949FF] text-white shadow-sm"
-                : "text-slate-600 dark:text-slate-300 hover:text-[#6949FF]"
-            }`}
-          >
-            <Compass className="w-3.5 h-3.5" />
-            <span>Journey ({journeys.length})</span>
-          </button>
-        </div>
-
-        <div className="relative flex-1">
-          <Search className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            placeholder={tab === "journeys" ? "Cari Journey..." : "Cari kuis di library..."}
-            className="w-full rounded-full border border-[#ECECF6] dark:border-[#2B2944] bg-white dark:bg-[#1B1A2E] pl-11 pr-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#6949FF]/60"
-          />
-        </div>
+      <div className="relative">
+        <Search className="w-4 h-4 text-slate-400 absolute left-4 top-1/2 -translate-y-1/2" />
+        <input
+          type="text"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          placeholder={tab === "journeys" ? "Cari Journey..." : "Cari kuis di library..."}
+          className="w-full rounded-full border border-[#ECECF6] dark:border-[#2B2944] bg-white dark:bg-[#1B1A2E] pl-11 pr-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#6949FF]/60"
+        />
       </div>
 
       {loading ? (

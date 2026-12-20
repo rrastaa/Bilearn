@@ -120,6 +120,20 @@ body {
   transform: rotateY(180deg);
 }
 
+/* Real 2-Layer Physical Push-In Journey Puck Button (stationary dark base + depressing bright cap) */
+.journey-puck-wrap {
+  transform: rotateX(20deg);
+}
+
+.journey-puck-cap {
+  transform: translateY(0px);
+  transition: transform 0.08s ease;
+}
+
+.journey-puck-wrap:active:not(:disabled) .journey-puck-cap {
+  transform: translateY(6px);
+}
+
 @page {
   size: A4;
   margin: 14mm 12mm;

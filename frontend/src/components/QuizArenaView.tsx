@@ -814,6 +814,7 @@ export function QuizArenaView({
               <button
                 key={idx}
                 type="button"
+                data-no-sfx
                 disabled={answered}
                 onClick={() => submitAnswer(idx)}
                 className={`group relative rounded-2xl border-b-4 border-x border-t p-4 sm:p-5 text-left transition-all duration-200 flex items-center gap-3.5 shadow-md ${cardClass} ${

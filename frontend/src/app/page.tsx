@@ -2,7 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  BookOpen,
   CheckCircle2,
+  ChevronDown,
+  Compass,
   Home,
   Layers,
   Library,
@@ -22,6 +25,7 @@ import { JourneyMapView } from "@/components/JourneyMapView";
 import {
   QuizGeneratorView,
   type BackgroundGenStatus,
+  type CreateMode,
 } from "@/components/QuizGeneratorView";
 import { QuizLibraryView } from "@/components/QuizLibraryView";
 import { QuizArenaView } from "@/components/QuizArenaView";
@@ -47,6 +51,7 @@ import {
   loadPlaySession,
   type SavedPlaySession,
 } from "@/lib/playSession";
+import { sfx } from "@/lib/sfx";
 import type {
   AppSettings,
   AttemptAnswer,
@@ -98,6 +103,8 @@ export default function HomePage() {
   const [quizzes, setQuizzes] = useState<QuizSetSummary[]>([]);
   const [journeys, setJourneys] = useState<JourneySummary[]>([]);
   const [libraryTab, setLibraryTab] = useState<"quizzes" | "journeys">("quizzes");
+  const [libraryMenuOpen, setLibraryMenuOpen] = useState(false);
+  const desktopLibraryMenuRef = useRef<HTMLDivElement | null>(null);
   const [activeJourney, setActiveJourney] = useState<Journey | null>(null);
   const [activeJourneyStage, setActiveJourneyStage] = useState<{
     journeyId: string;
@@ -105,7 +112,25 @@ export default function HomePage() {
   } | null>(null);
   const [dashboardStats, setDashboardStats] = useState<DashboardStats | null>(null);
   const [generatorPresetTypes, setGeneratorPresetTypes] = useState<QuestionTypeItem[] | null>(null);
+  const [generatorMode, setGeneratorMode] = useState<CreateMode>("quiz");
+  const [generatorModeSignal, setGeneratorModeSignal] = useState(0);
   const [loadingLibrary, setLoadingLibrary] = useState(false);
+
+  const openCreateView = (
+    explicitMode?: CreateMode,
+    presetTypes?: QuestionTypeItem[] | null
+  ) => {
+    const resolvedMode: CreateMode =
+      explicitMode ??
+      (view === "journey" || (view === "library" && libraryTab === "journeys")
+        ? "journey"
+        : "quiz");
+    setLibraryMenuOpen(false);
+    setGeneratorMode(resolvedMode);
+    setGeneratorModeSignal((s) => s + 1);
+    setGeneratorPresetTypes(presetTypes ?? null);
+    setView("create");
+  };
 
   // Background generation state (preserved across tab switches)
   const [bgGenStatus, setBgGenStatus] = useState<BackgroundGenStatus>({
@@ -119,7 +144,63 @@ export default function HomePage() {
   const viewRef = useRef<ViewMode>(view);
   useEffect(() => {
     viewRef.current = view;
+    setLibraryMenuOpen(false);
   }, [view]);
+
+  // Global tactile button click SFX (respects settings.sfx_enabled)
+  const sfxEnabledRef = useRef<boolean>(settings.sfx_enabled);
+  useEffect(() => {
+    sfxEnabledRef.current = settings.sfx_enabled;
+  }, [settings.sfx_enabled]);
+
+  useEffect(() => {
+    const handlePointerDown = (e: PointerEvent) => {
+      if (!sfxEnabledRef.current) return;
+      if (e.button !== 0 && e.pointerType === "mouse") return;
+      const target = e.target as HTMLElement | null;
+      const btn = target?.closest("button, [role='button']") as HTMLElement | null;
+      if (!btn) return;
+      if ((btn as HTMLButtonElement).disabled || btn.getAttribute("aria-disabled") === "true") {
+        return;
+      }
+      if (btn.hasAttribute("data-no-sfx") || btn.closest("[data-no-sfx]")) {
+        return;
+      }
+      if (
+        btn.matches(".btn-pill-primary, .btn-pill-amber, .journey-puck-wrap") ||
+        btn.closest(".journey-puck-wrap")
+      ) {
+        sfx.popPrimary();
+      } else {
+        sfx.tap();
+      }
+    };
+    document.addEventListener("pointerdown", handlePointerDown, { passive: true });
+    return () => document.removeEventListener("pointerdown", handlePointerDown);
+  }, []);
+
+  // Close desktop Library dropdown on click-outside or Escape
+  useEffect(() => {
+    if (!libraryMenuOpen) return;
+    const handleMouseDown = (e: MouseEvent) => {
+      if (typeof window !== "undefined" && window.innerWidth < 768) return;
+      if (
+        desktopLibraryMenuRef.current &&
+        !desktopLibraryMenuRef.current.contains(e.target as Node)
+      ) {
+        setLibraryMenuOpen(false);
+      }
+    };
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setLibraryMenuOpen(false);
+    };
+    document.addEventListener("mousedown", handleMouseDown);
+    document.addEventListener("keydown", handleKeyDown);
+    return () => {
+      document.removeEventListener("mousedown", handleMouseDown);
+      document.removeEventListener("keydown", handleKeyDown);
+    };
+  }, [libraryMenuOpen]);
 
   const [activeQuiz, setActiveQuiz] = useState<QuizSet | null>(null);
   const [playQuestions, setPlayQuestions] = useState<QuizQuestion[]>([]);
@@ -292,11 +373,12 @@ export default function HomePage() {
   return (
     <div className="min-h-screen flex flex-col">
       {/* Top Navigation */}
-      <header className=" sticky top-0 z-30 border-b border-[#ECECF6] dark:border-[#2B2944] bg-white/90 dark:bg-[#1B1A2E]/90 backdrop-blur-md no-print">
+      <header className=" sticky top-0 z-40 border-b border-[#ECECF6] dark:border-[#2B2944] bg-white/90 dark:bg-[#1B1A2E]/90 backdrop-blur-md no-print">
         <div className="max-w-6xl mx-auto px-3 sm:px-4 h-14 sm:h-16 flex items-center justify-between gap-3">
           <button
             type="button"
             onClick={() => {
+              setLibraryMenuOpen(false);
               refreshLibrary();
               setView("dashboard");
             }}
@@ -314,11 +396,12 @@ export default function HomePage() {
               <button
                 type="button"
                 onClick={() => {
+                  setLibraryMenuOpen(false);
                   refreshLibrary();
                   setView("dashboard");
                 }}
                 className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-bold transition cursor-pointer ${
-                  view === "dashboard"
+                  !libraryMenuOpen && view === "dashboard"
                     ? "bg-[#6949FF] text-white shadow-sm shadow-[#6949FF]/30"
                     : "text-slate-600 dark:text-slate-300 hover:bg-[#6949FF]/10 hover:text-[#6949FF] dark:hover:text-[#B9ABFF]"
                 }`}
@@ -329,49 +412,112 @@ export default function HomePage() {
 
               <button
                 type="button"
-                onClick={() => {
-                  setGeneratorPresetTypes(null);
-                  setView("create");
-                }}
+                onClick={() => openCreateView()}
                 className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-bold transition cursor-pointer ${
-                  view === "create"
+                  !libraryMenuOpen && view === "create"
                     ? "bg-[#6949FF] text-white shadow-sm shadow-[#6949FF]/30"
                     : "text-slate-600 dark:text-slate-300 hover:bg-[#6949FF]/10 hover:text-[#6949FF] dark:hover:text-[#B9ABFF]"
                 }`}
               >
                 <Sparkles className="w-4 h-4" />
-                <span>Buat Kuis</span>
+                <span>Buat</span>
               </button>
+
+              <div ref={desktopLibraryMenuRef} className="relative">
+                <button
+                  type="button"
+                  aria-expanded={libraryMenuOpen}
+                  aria-haspopup="menu"
+                  onClick={() => setLibraryMenuOpen((v) => !v)}
+                  className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-bold transition cursor-pointer ${
+                    view === "library" || view === "study" || view === "journey" || libraryMenuOpen
+                      ? "bg-[#6949FF] text-white shadow-sm shadow-[#6949FF]/30"
+                      : "text-slate-600 dark:text-slate-300 hover:bg-[#6949FF]/10 hover:text-[#6949FF] dark:hover:text-[#B9ABFF]"
+                  }`}
+                >
+                  <Library className="w-4 h-4" />
+                  <span>Library</span>
+                  <ChevronDown
+                    className={`w-3.5 h-3.5 transition-transform duration-200 ${
+                      libraryMenuOpen ? "rotate-180" : ""
+                    }`}
+                  />
+                </button>
+
+                <div
+                  role="menu"
+                  aria-hidden={!libraryMenuOpen}
+                  className={`absolute left-0 top-12 w-56 z-40 transition-all duration-150 ease-out origin-top-left ${
+                    libraryMenuOpen
+                      ? "opacity-100 translate-y-0 scale-100 pointer-events-auto"
+                      : "opacity-0 -translate-y-1.5 scale-95 pointer-events-none"
+                  }`}
+                >
+                  <div className="rounded-2xl border border-[#ECECF6] dark:border-[#2B2944] bg-white/95 dark:bg-[#1B1A2E]/95 backdrop-blur-md shadow-[0_14px_36px_rgba(18,17,33,0.24)] p-1.5 flex flex-col gap-1">
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setLibraryMenuOpen(false);
+                        setLibraryTab("quizzes");
+                        refreshLibrary();
+                        setView("library");
+                      }}
+                      className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+                        view === "library" && libraryTab === "quizzes"
+                          ? "bg-[#6949FF]/12 text-[#6949FF] dark:text-[#C4B5FF]"
+                          : "text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#262440]"
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-2.5">
+                        <span className="w-7 h-7 rounded-lg bg-[#6949FF]/15 text-[#6949FF] dark:text-[#B9ABFF] flex items-center justify-center">
+                          <BookOpen className="w-3.5 h-3.5" />
+                        </span>
+                        <span>Quiz</span>
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-[#6949FF]/12 text-[#6949FF] dark:text-[#C4B5FF]">
+                        {quizzes.length}
+                      </span>
+                    </button>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setLibraryMenuOpen(false);
+                        setLibraryTab("journeys");
+                        refreshLibrary();
+                        setView("library");
+                      }}
+                      className={`w-full flex items-center justify-between gap-2 px-3 py-2.5 rounded-xl text-xs font-extrabold transition cursor-pointer ${
+                        (view === "library" && libraryTab === "journeys") || view === "journey"
+                          ? "bg-amber-500/15 text-amber-600 dark:text-amber-300"
+                          : "text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#262440]"
+                      }`}
+                    >
+                      <span className="inline-flex items-center gap-2.5">
+                        <span className="w-7 h-7 rounded-lg bg-amber-500/15 text-amber-600 dark:text-amber-400 flex items-center justify-center">
+                          <Compass className="w-3.5 h-3.5" />
+                        </span>
+                        <span>Journey</span>
+                      </span>
+                      <span className="px-2 py-0.5 rounded-full text-[11px] font-extrabold bg-amber-500/15 text-amber-600 dark:text-amber-300">
+                        {journeys.length}
+                      </span>
+                    </button>
+                  </div>
+                </div>
+              </div>
 
               <button
                 type="button"
                 onClick={() => {
-                  refreshLibrary();
-                  setView("library");
-                }}
-                className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-bold transition cursor-pointer ${
-                  view === "library" || view === "study"
-                    ? "bg-[#6949FF] text-white shadow-sm shadow-[#6949FF]/30"
-                    : "text-slate-600 dark:text-slate-300 hover:bg-[#6949FF]/10 hover:text-[#6949FF] dark:hover:text-[#B9ABFF]"
-                }`}
-              >
-                <Library className="w-4 h-4" />
-                <span>Library</span>
-                {quizzes.length > 0 && (
-                  <span className="ml-0.5 text-[11px] px-1.5 py-0.2 rounded-full bg-black/15 dark:bg-white/20">
-                    {quizzes.length}
-                  </span>
-                )}
-              </button>
-
-              <button
-                type="button"
-                onClick={() => {
+                  setLibraryMenuOpen(false);
                   refreshLibrary();
                   setView("flashcards");
                 }}
                 className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-bold transition cursor-pointer ${
-                  view === "flashcards"
+                  !libraryMenuOpen && view === "flashcards"
                     ? "bg-[#6949FF] text-white shadow-sm shadow-[#6949FF]/30"
                     : "text-slate-600 dark:text-slate-300 hover:bg-[#6949FF]/10 hover:text-[#6949FF] dark:hover:text-[#B9ABFF]"
                 }`}
@@ -382,9 +528,12 @@ export default function HomePage() {
 
               <button
                 type="button"
-                onClick={() => setView("settings")}
+                onClick={() => {
+                  setLibraryMenuOpen(false);
+                  setView("settings");
+                }}
                 className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-bold transition cursor-pointer ${
-                  view === "settings"
+                  !libraryMenuOpen && view === "settings"
                     ? "bg-[#6949FF] text-white shadow-sm shadow-[#6949FF]/30"
                     : "text-slate-600 dark:text-slate-300 hover:bg-[#6949FF]/10 hover:text-[#6949FF] dark:hover:text-[#B9ABFF]"
                 }`}
@@ -418,10 +567,7 @@ export default function HomePage() {
             stats={dashboardStats}
             journeys={journeys}
             savedSessions={savedSessions}
-            onCreateNew={(presetTypes) => {
-              setGeneratorPresetTypes(presetTypes || null);
-              setView("create");
-            }}
+            onCreateNew={(presetTypes) => openCreateView("quiz", presetTypes || null)}
             onPlayQuiz={(id) => {
               setActiveJourneyStage(null);
               handleOpenPlayFromLibrary(id);
@@ -444,6 +590,8 @@ export default function HomePage() {
         <div className={view === "create" ? "block" : "hidden"}>
           <QuizGeneratorView
             settings={settings}
+            initialMode={generatorMode}
+            modeSignal={generatorModeSignal}
             presetTypes={generatorPresetTypes}
             onStatusChange={setBgGenStatus}
             onJourneyCreated={(journey) => {
@@ -489,7 +637,7 @@ export default function HomePage() {
             onDeleteQuiz={handleDeleteQuiz}
             onOpenJourney={handleOpenJourney}
             onDeleteJourney={handleDeleteJourney}
-            onCreateNew={() => setView("create")}
+            onCreateNew={(mode) => openCreateView(mode)}
           />
         )}
 
@@ -502,11 +650,6 @@ export default function HomePage() {
               startArenaWithQuiz(quiz);
             }}
             onOpenStageStudySheet={handleOpenStudyFromLibrary}
-            onBack={() => {
-              setLibraryTab("journeys");
-              refreshLibrary();
-              setView("library");
-            }}
           />
         )}
 
@@ -514,10 +657,7 @@ export default function HomePage() {
           <FlashcardView
             quizzes={quizzes}
             loading={loadingLibrary}
-            onCreateNew={() => {
-              setGeneratorPresetTypes(null);
-              setView("create");
-            }}
+            onCreateNew={() => openCreateView("quiz")}
           />
         )}
 
@@ -558,6 +698,7 @@ export default function HomePage() {
           <QuizResultView
             quiz={activeQuiz}
             playedQuestions={playQuestions}
+            isJourneyMode={Boolean(activeJourneyStage)}
             result={lastResult}
             onReplayAll={() => startArenaWithQuiz(activeQuiz)}
             onReplayWrong={(wrongQs) => startArenaWithQuiz(activeQuiz, wrongQs)}
@@ -652,18 +793,90 @@ export default function HomePage() {
         </div>
       )}
 
+      {/* Mobile Library 2-Option Melted Speech-Bubble Bar (blooms straight from Library tab center) */}
+      {view !== "arena" && (
+        <>
+          <div
+            aria-hidden={!libraryMenuOpen}
+            onClick={() => setLibraryMenuOpen(false)}
+            className={`md:hidden fixed inset-0 z-30 bg-black/30 backdrop-blur-[1px] transition-opacity duration-200 ${
+              libraryMenuOpen
+                ? "opacity-100 pointer-events-auto"
+                : "opacity-0 pointer-events-none"
+            }`}
+          />
+          <div
+            aria-hidden={!libraryMenuOpen}
+            style={{
+              transformOrigin: "calc(100% - (30vw - 12px)) 100%",
+            }}
+            className={`md:hidden fixed right-3 bottom-[76px] z-40 transition-all duration-250 ease-out no-print ${
+              libraryMenuOpen
+                ? "opacity-100 translate-y-0 scale-100 pointer-events-auto"
+                : "opacity-0 translate-y-5 scale-75 pointer-events-none"
+            }`}
+          >
+            {/* Unified seamless liquid-drop container (single drop-shadow, zero seam border) */}
+            <div className="relative filter drop-shadow-[0_10px_24px_rgba(18,17,33,0.45)]">
+              <div className="relative z-10 rounded-full bg-white dark:bg-[#22203A] p-1.5 flex flex-row items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLibraryMenuOpen(false);
+                    setLibraryTab("quizzes");
+                    refreshLibrary();
+                    setView("library");
+                  }}
+                  className="btn-pill-primary h-9 inline-flex items-center justify-center gap-1.5 px-4 text-xs font-extrabold whitespace-nowrap cursor-pointer"
+                >
+                  <BookOpen className="w-3.5 h-3.5" />
+                  <span>Quiz ({quizzes.length})</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLibraryMenuOpen(false);
+                    setLibraryTab("journeys");
+                    refreshLibrary();
+                    setView("library");
+                  }}
+                  className="btn-pill-amber h-9 inline-flex items-center justify-center gap-1.5 px-4 text-xs font-extrabold whitespace-nowrap cursor-pointer"
+                >
+                  <Compass className="w-3.5 h-3.5" />
+                  <span>Journey ({journeys.length})</span>
+                </button>
+              </div>
+              {/* Wide, seamless liquid-melted SVG neck curving smoothly into the Library tab */}
+              <svg
+                width="76"
+                height="18"
+                viewBox="0 0 76 18"
+                style={{ right: "calc(30vw - 50px)" }}
+                className="pointer-events-none absolute -bottom-[15px] text-white dark:text-[#22203A]"
+              >
+                <path
+                  d="M 0 0 C 22 0, 28 17, 38 17 C 48 17, 54 0, 76 0 Z"
+                  fill="currentColor"
+                />
+              </svg>
+            </div>
+          </div>
+        </>
+      )}
+
       {/* Mobile Bottom Navigation Bar (Quizzo style with floating center '+' button) */}
       {view !== "arena" && (
-        <nav className="md:hidden fixed bottom-0 inset-x-0 z-30 border-t border-[#ECECF6] dark:border-[#2B2944] bg-white/95 dark:bg-[#1B1A2E]/95 backdrop-blur-md pb-safe no-print">
+        <nav className="md:hidden fixed bottom-0 inset-x-0 z-50 border-t border-[#ECECF6] dark:border-[#2B2944] bg-white/95 dark:bg-[#1B1A2E]/95 backdrop-blur-md pb-safe no-print">
           <div className="grid grid-cols-5 h-16 items-center">
             <button
               type="button"
               onClick={() => {
+                setLibraryMenuOpen(false);
                 refreshLibrary();
                 setView("dashboard");
               }}
               className={`flex flex-col items-center justify-center gap-1 text-[11px] font-bold transition cursor-pointer ${
-                view === "dashboard"
+                !libraryMenuOpen && view === "dashboard"
                   ? "text-[#6949FF] dark:text-[#9D85FF]"
                   : "text-slate-500 dark:text-slate-400"
               }`}
@@ -675,11 +888,12 @@ export default function HomePage() {
             <button
               type="button"
               onClick={() => {
+                setLibraryMenuOpen(false);
                 refreshLibrary();
                 setView("flashcards");
               }}
               className={`flex flex-col items-center justify-center gap-1 text-[11px] font-bold transition cursor-pointer ${
-                view === "flashcards"
+                !libraryMenuOpen && view === "flashcards"
                   ? "text-[#6949FF] dark:text-[#9D85FF]"
                   : "text-slate-500 dark:text-slate-400"
               }`}
@@ -692,13 +906,10 @@ export default function HomePage() {
             <div className="flex items-center justify-center">
               <button
                 type="button"
-                onClick={() => {
-                  setGeneratorPresetTypes(null);
-                  setView("create");
-                }}
-                aria-label="Buat Kuis Baru"
+                onClick={() => openCreateView()}
+                aria-label="Buat Baru"
                 className={`-mt-6 w-14 h-14 rounded-full bg-[#6949FF] hover:bg-[#775AFF] text-white flex items-center justify-center shadow-[0_6px_18px_rgba(105,73,255,0.5)] border-4 border-[#F8F9FE] dark:border-[#121121] active:scale-95 transition cursor-pointer ${
-                  view === "create" ? "ring-2 ring-[#9D85FF]" : ""
+                  !libraryMenuOpen && view === "create" ? "ring-2 ring-[#9D85FF]" : ""
                 }`}
               >
                 <Plus className="w-7 h-7 stroke-[2.75]" />
@@ -707,12 +918,9 @@ export default function HomePage() {
 
             <button
               type="button"
-              onClick={() => {
-                refreshLibrary();
-                setView("library");
-              }}
+              onClick={() => setLibraryMenuOpen((v) => !v)}
               className={`relative flex flex-col items-center justify-center gap-1 text-[11px] font-bold transition cursor-pointer ${
-                view === "library" || view === "study" || view === "result"
+                view === "library" || view === "study" || view === "journey" || view === "result" || libraryMenuOpen
                   ? "text-[#6949FF] dark:text-[#9D85FF]"
                   : "text-slate-500 dark:text-slate-400"
               }`}
@@ -730,9 +938,12 @@ export default function HomePage() {
 
             <button
               type="button"
-              onClick={() => setView("settings")}
+              onClick={() => {
+                setLibraryMenuOpen(false);
+                setView("settings");
+              }}
               className={`flex flex-col items-center justify-center gap-1 text-[11px] font-bold transition cursor-pointer ${
-                view === "settings"
+                !libraryMenuOpen && view === "settings"
                   ? "text-[#6949FF] dark:text-[#9D85FF]"
                   : "text-slate-500 dark:text-slate-400"
               }`}

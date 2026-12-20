@@ -127,7 +127,7 @@ export function DashboardView({
             </div>
             <h1 className="text-2xl sm:text-3xl font-black tracking-tight">
               {salutation}
-              {displayName ? `, ${displayName}` : ""} 👋
+              {displayName ? `, ${displayName}` : ""}!
             </h1>
             <p className="text-white/90 text-sm sm:text-base max-w-xl">{subtitle}</p>
           </div>
@@ -212,7 +212,10 @@ export function DashboardView({
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+          <div
+            className={`grid grid-cols-1 ${journeys.length < 2 ? "sm:grid-cols-1" : "sm:grid-cols-2"
+              } gap-3.5`}
+          >
             {journeys.slice(0, 2).map((j) => {
               const cover = getQuizCover(j.id, j.title);
               const pct =
@@ -282,16 +285,15 @@ export function DashboardView({
               </div>
               <h3 className="text-lg font-extrabold text-slate-900 dark:text-white mt-0.5">
                 {goalReached
-                  ? "Target hari ini tercapai! 🎉"
+                  ? "Target hari ini tercapai! "
                   : `${dailyGoal - todayDone} soal lagi menuju target`}
               </h3>
             </div>
             <div
-              className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${
-                goalReached
+              className={`w-10 h-10 rounded-2xl flex items-center justify-center shrink-0 ${goalReached
                   ? "bg-emerald-500/15 text-emerald-500"
                   : "bg-[#6949FF]/15 text-[#6949FF] dark:text-[#9D85FF]"
-              }`}
+                }`}
             >
               {goalReached ? (
                 <CheckCircle2 className="w-5 h-5" />
@@ -308,11 +310,10 @@ export function DashboardView({
             </div>
             <div className="w-full h-3 rounded-full bg-slate-200 dark:bg-[#2B2944] overflow-hidden">
               <div
-                className={`h-full rounded-full transition-all duration-500 ${
-                  goalReached
+                className={`h-full rounded-full transition-all duration-500 ${goalReached
                     ? "bg-gradient-to-r from-emerald-500 to-teal-400"
                     : "bg-gradient-to-r from-[#6949FF] to-[#A48BFF]"
-                }`}
+                  }`}
                 style={{ width: `${goalPct}%` }}
               />
             </div>
@@ -394,56 +395,56 @@ export function DashboardView({
               {stats.recent_quizzes.map((q) => {
                 const cover = getQuizCover(q.id, q.title);
                 return (
-                <div
-                  key={q.id}
-                  role="button"
-                  tabIndex={0}
-                  onClick={() => onOpenStudySheet(q.id)}
-                  onKeyDown={(e) => {
-                    if (e.key === "Enter" || e.key === " ") {
-                      e.preventDefault();
-                      onOpenStudySheet(q.id);
-                    }
-                  }}
-                  className="rounded-2xl border border-[#ECECF6] dark:border-[#2B2944] bg-[#F8F9FE] dark:bg-[#141326] hover:border-[#6949FF]/60 p-3 flex items-center justify-between gap-3 transition cursor-pointer"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <div
-                      className={`w-12 h-12 rounded-2xl bg-gradient-to-br ${cover.gradient} flex items-center justify-center text-xl shadow-sm shrink-0`}
-                    >
-                      {cover.emoji}
-                    </div>
-                    <div className="min-w-0">
-                      <div className="font-bold text-sm text-slate-900 dark:text-white truncate">
-                        {q.title}
-                      </div>
-                      <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                        {q.question_count} soal · Best {q.best_accuracy}% · {q.play_count}x main
-                      </div>
-                    </div>
-                  </div>
                   <div
-                    className="flex items-center gap-1.5 shrink-0"
-                    onClick={(e) => e.stopPropagation()}
+                    key={q.id}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => onOpenStudySheet(q.id)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" || e.key === " ") {
+                        e.preventDefault();
+                        onOpenStudySheet(q.id);
+                      }
+                    }}
+                    className="rounded-2xl border border-[#ECECF6] dark:border-[#2B2944] bg-[#F8F9FE] dark:bg-[#141326] hover:border-[#6949FF]/60 p-3 flex items-center justify-between gap-3 transition cursor-pointer"
                   >
-                    <button
-                      type="button"
-                      onClick={() => onOpenStudySheet(q.id)}
-                      className="p-2 rounded-full border border-[#ECECF6] dark:border-[#2B2944] hover:bg-[#6949FF]/10 hover:text-[#6949FF] cursor-pointer"
-                      title="Study Sheet"
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div
+                        className={`w-12 h-12 rounded-2xl bg-gradient-to-br ${cover.gradient} flex items-center justify-center text-xl shadow-sm shrink-0`}
+                      >
+                        {cover.emoji}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="font-bold text-sm text-slate-900 dark:text-white truncate">
+                          {q.title}
+                        </div>
+                        <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                          {q.question_count} soal · Best {q.best_accuracy}% · {q.play_count}x main
+                        </div>
+                      </div>
+                    </div>
+                    <div
+                      className="flex items-center gap-1.5 shrink-0"
+                      onClick={(e) => e.stopPropagation()}
                     >
-                      <BookOpen className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      onClick={() => onPlayQuiz(q.id)}
-                      className="btn-pill-primary inline-flex items-center gap-1 px-3.5 py-1.5 text-xs font-extrabold cursor-pointer"
-                    >
-                      <Play className="w-3 h-3 fill-current" />
-                      <span>Main</span>
-                    </button>
+                      <button
+                        type="button"
+                        onClick={() => onOpenStudySheet(q.id)}
+                        className="p-2 rounded-full border border-[#ECECF6] dark:border-[#2B2944] hover:bg-[#6949FF]/10 hover:text-[#6949FF] cursor-pointer"
+                        title="Study Sheet"
+                      >
+                        <BookOpen className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => onPlayQuiz(q.id)}
+                        className="btn-pill-primary inline-flex items-center gap-1 px-3.5 py-1.5 text-xs font-extrabold cursor-pointer"
+                      >
+                        <Play className="w-3 h-3 fill-current" />
+                        <span>Main</span>
+                      </button>
+                    </div>
                   </div>
-                </div>
                 );
               })}
             </div>
@@ -515,8 +516,8 @@ export function DashboardView({
         </div>
       </div>
 
-    
-      
+
+
     </div>
   );
 }

@@ -114,6 +114,13 @@ async def plan_journey_stages(
         "Kembalikan HANYA JSON valid."
     )
 
+    auto_count = req.questions_per_stage <= 0
+    count_field_spec = (
+        '\n      "question_count": 8,  // rekomendasi jumlah soal ideal (5-15) sesuai kepadatan materi Bagian ini'
+        if auto_count
+        else ""
+    )
+
     user_prompt = f"""
 Materi telah dibagi menjadi {n_regular} bagian berurutan. Buatkan judul Journey, ringkasan Journey, dan detail untuk TEPAT {n_regular} Stage reguler berurutan sesuai bagian-bagian berikut.
 
@@ -126,7 +133,7 @@ Format JSON wajib:
       "part_index": 1,
       "title": "Nama Stage yang jelas & menarik",
       "summary": "Ringkasan singkat 2-3 kalimat tentang inti materi yang dipelajari di Stage ini agar siswa bisa membaca pemanasan sebelum mulai.",
-      "key_points": ["Poin inti 1", "Poin inti 2", "Poin inti 3"]
+      "key_points": ["Poin inti 1", "Poin inti 2", "Poin inti 3"]{count_field_spec}
     }}
   ]
 }}
@@ -139,10 +146,21 @@ Format JSON wajib:
     ai_stages = data.get("stages") or []
 
     stages_out: list[dict[str, Any]] = []
-    q_per_stage = max(4, min(20, req.questions_per_stage))
+    manual_q = max(3, min(25, req.questions_per_stage)) if not auto_count else 8
 
     for i, (label, chunk_text) in enumerate(raw_chunks):
         ai_item = ai_stages[i] if i < len(ai_stages) else {}
+        if auto_count:
+            raw_ai_q = ai_item.get("question_count")
+            if isinstance(raw_ai_q, (int, float)) and raw_ai_q >= 4:
+                stage_q = max(4, min(18, int(raw_ai_q)))
+            else:
+                # Fallback adaptive count by chunk length
+                c_len = len(chunk_text)
+                stage_q = 5 if c_len < 2000 else 8 if c_len < 7000 else 10 if c_len < 16000 else 12
+        else:
+            stage_q = manual_q
+
         stages_out.append(
             {
                 "stage_order": i + 1,
@@ -155,7 +173,7 @@ Format JSON wajib:
                     str(kp).strip() for kp in (ai_item.get("key_points") or []) if str(kp).strip()
                 ][:5],
                 "source_chunk": chunk_text,
-                "question_count": q_per_stage,
+                "question_count": stage_q,
                 "status": "unlocked" if i == 0 else "locked",
             }
         )
@@ -166,6 +184,7 @@ Format JSON wajib:
             f"=== {s['title']} ===\n{s['summary']}\n" + s["source_chunk"][:6000]
             for s in stages_out
         )[:90000]
+        avg_q = round(sum(s["question_count"] for s in stages_out) / len(stages_out))
         stages_out.append(
             {
                 "stage_order": len(stages_out) + 1,
@@ -174,7 +193,7 @@ Format JSON wajib:
                 "summary": "Evaluasi menyeluruh gabungan dari semua Stage sebelumnya untuk menguji penguasaan penuh materimu!",
                 "key_points": [s["title"] for s in stages_out][:6],
                 "source_chunk": boss_snippets,
-                "question_count": min(15, q_per_stage + 4),
+                "question_count": min(25, max(8, avg_q + 4)),
                 "status": "locked",
             }
         )
