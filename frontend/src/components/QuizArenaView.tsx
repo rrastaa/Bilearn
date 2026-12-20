@@ -1001,7 +1001,7 @@ export function QuizArenaView({
                 </button>
               )}
 
-              <button
+              {/* <button
                 type="button"
                 onClick={handleNext}
                 className="btn-pill-primary inline-flex items-center gap-2 px-6 py-2.5 font-extrabold cursor-pointer"
@@ -1010,7 +1010,7 @@ export function QuizArenaView({
                   {currentIdx + 1 >= questions.length ? "Lihat Hasil" : "Soal Berikutnya"}
                 </span>
                 <ArrowRight className="w-4 h-4" />
-              </button>
+              </button> */}
             </div>
           </div>
 
