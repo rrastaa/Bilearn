@@ -107,6 +107,7 @@ class UserDB(Base):
     __tablename__ = "users"
 
     id: Mapped[str] = mapped_column(String(64), primary_key=True)
+    username: Mapped[str | None] = mapped_column(String(48), unique=True, index=True, nullable=True)
     email: Mapped[str | None] = mapped_column(String(255), unique=True, index=True, nullable=True)
     display_name: Mapped[str] = mapped_column(String(120), default="Pelajar")
     password_hash: Mapped[str | None] = mapped_column(String(255), nullable=True)
@@ -122,4 +123,28 @@ class UserSessionDB(Base):
 
     token: Mapped[str] = mapped_column(String(128), primary_key=True)
     user_id: Mapped[str] = mapped_column(String(64), ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    revoked_reason: Mapped[str | None] = mapped_column(String(64), nullable=True, default=None)
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class FriendshipDB(Base):
+    __tablename__ = "friendships"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    user_id: Mapped[str] = mapped_column(String(64), ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    friend_user_id: Mapped[str] = mapped_column(String(64), ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    status: Mapped[str] = mapped_column(String(24), default="accepted")  # pending | accepted
+    created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)
+
+
+class SharedQuizDB(Base):
+    __tablename__ = "shared_quizzes"
+
+    id: Mapped[str] = mapped_column(String(36), primary_key=True)
+    share_code: Mapped[str] = mapped_column(String(24), unique=True, index=True, nullable=False)
+    quiz_id: Mapped[str] = mapped_column(String(36), ForeignKey("quiz_sets.id", ondelete="CASCADE"), index=True)
+    owner_user_id: Mapped[str] = mapped_column(String(64), ForeignKey("users.id", ondelete="CASCADE"), index=True)
+    recipient_user_id: Mapped[str | None] = mapped_column(
+        String(64), ForeignKey("users.id", ondelete="CASCADE"), index=True, nullable=True, default=None
+    )
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=utcnow)

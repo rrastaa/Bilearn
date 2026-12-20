@@ -9,11 +9,13 @@ import {
   Plus,
   RotateCcw,
   Search,
+  Share2,
   Star,
   Target,
   Trash2,
   Trophy,
 } from "lucide-react";
+import { ShareQuizModal } from "./ShareQuizModal";
 import type { SavedPlaySession } from "@/lib/playSession";
 import { getQuizCover } from "@/lib/quizCover";
 import type { JourneySummary, QuizSetSummary } from "@/lib/types";
@@ -49,6 +51,7 @@ export function QuizLibraryView({
 }: QuizLibraryViewProps) {
   const [search, setSearch] = useState("");
   const [tab, setTab] = useState<"quizzes" | "journeys">(initialTab);
+  const [shareTarget, setShareTarget] = useState<{ id: string; title: string } | null>(null);
 
   const filtered = quizzes.filter(
     (q) =>
@@ -322,6 +325,14 @@ export function QuizLibraryView({
                           </button>
                           <button
                             type="button"
+                            onClick={() => setShareTarget({ id: quiz.id, title: quiz.title })}
+                            className="h-9 w-9 inline-flex items-center justify-center rounded-full border border-[#ECECF6] dark:border-[#2B2944] text-slate-500 hover:text-[#6949FF] hover:border-[#6949FF]/40 transition cursor-pointer shrink-0"
+                            title="Bagikan link kuis"
+                          >
+                            <Share2 className="w-4 h-4" />
+                          </button>
+                          <button
+                            type="button"
                             onClick={() => {
                               if (confirm(`Hapus kuis "${quiz.title}"?`)) {
                                 onDeleteQuiz(quiz.id);
@@ -354,6 +365,14 @@ export function QuizLibraryView({
                         </button>
                         <button
                           type="button"
+                          onClick={() => setShareTarget({ id: quiz.id, title: quiz.title })}
+                          className="h-9 w-9 inline-flex items-center justify-center rounded-full border border-[#ECECF6] dark:border-[#2B2944] text-slate-500 hover:text-[#6949FF] hover:border-[#6949FF]/40 transition cursor-pointer shrink-0"
+                          title="Bagikan link kuis"
+                        >
+                          <Share2 className="w-4 h-4" />
+                        </button>
+                        <button
+                          type="button"
                           onClick={() => {
                             if (confirm(`Hapus kuis "${quiz.title}"?`)) {
                               onDeleteQuiz(quiz.id);
@@ -372,6 +391,13 @@ export function QuizLibraryView({
             );
           })}
         </div>
+      )}
+      {shareTarget && (
+        <ShareQuizModal
+          quizId={shareTarget.id}
+          quizTitle={shareTarget.title}
+          onClose={() => setShareTarget(null)}
+        />
       )}
     </div>
   );

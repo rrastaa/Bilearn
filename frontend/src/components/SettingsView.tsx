@@ -9,6 +9,9 @@ import {
   ChevronUp,
   Cpu,
   Gamepad2,
+  Lock,
+  LogOut,
+  Mail,
   Moon,
   RotateCcw,
   Save,
@@ -18,11 +21,12 @@ import {
   Sun,
   User,
 } from "lucide-react";
-import { getProviders, updateSettings } from "@/lib/api";
+import { getProviders, updateProfile, updateSettings } from "@/lib/api";
 import { TimerSelector } from "./TimerSelector";
 import type {
   AIProvider,
   AppSettings,
+  AuthUser,
   Difficulty,
   ProvidersResponse,
   QuestionTypeItem,
@@ -42,9 +46,12 @@ type SectionKey = "profile" | "gameplay" | "generation" | "ai";
 
 interface SettingsViewProps {
   settings: AppSettings;
+  user?: AuthUser | null;
   darkMode: boolean;
   onToggleTheme: (nextDark: boolean) => void;
   onSettingsSaved: (next: AppSettings) => void;
+  onUserUpdated?: (next: AuthUser) => void;
+  onLogout?: () => void;
   onBack?: () => void;
 }
 
@@ -86,16 +93,25 @@ function ToggleRow({
 
 export function SettingsView({
   settings,
+  user,
   darkMode,
   onToggleTheme,
   onSettingsSaved,
+  onUserUpdated,
+  onLogout,
   onBack,
 }: SettingsViewProps) {
   const [form, setForm] = useState<AppSettings>(settings);
+  const [usernameInput, setUsernameInput] = useState(user?.username || "");
+  const [emailInput, setEmailInput] = useState(user?.email || "");
+  const [currentPassword, setCurrentPassword] = useState("");
+  const [newPassword, setNewPassword] = useState("");
+  const [profileError, setProfileError] = useState<string | null>(null);
   const [catalog, setCatalog] = useState<ProvidersResponse | null>(null);
   const [saving, setSaving] = useState(false);
   const [savedNotice, setSavedNotice] = useState(false);
   const [openSection, setOpenSection] = useState<SectionKey | null>(null);
+  const [logoutConfirmOpen, setLogoutConfirmOpen] = useState(false);
   const savedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
@@ -107,6 +123,11 @@ export function SettingsView({
   useEffect(() => {
     setForm(settings);
   }, [settings]);
+
+  useEffect(() => {
+    setUsernameInput(user?.username || "");
+    setEmailInput(user?.email || "");
+  }, [user?.email, user?.username]);
 
   const hasChanges = useMemo(() => {
     const norm = (s: AppSettings) =>
@@ -120,6 +141,7 @@ export function SettingsView({
         question_type: s.question_type,
         question_types: s.question_types || [],
         timer_seconds: s.timer_seconds,
+        timer_mode: s.timer_mode || "per_question",
         speed_scoring: s.speed_scoring,
         sfx_enabled: s.sfx_enabled,
         instant_explanation: s.instant_explanation,
@@ -129,11 +151,20 @@ export function SettingsView({
         custom_base_url: s.custom_base_url || "",
         ollama_base_url: s.ollama_base_url || "",
       });
-    return norm(form) !== norm(settings);
-  }, [form, settings]);
+    const profileChanged =
+      (user && usernameInput.trim().replace(/^@/, "").toLowerCase() !== (user.username || "")) ||
+      (user?.provider === "email" && emailInput.trim() !== (user?.email || "")) ||
+      Boolean(newPassword);
+    return norm(form) !== norm(settings) || profileChanged;
+  }, [emailInput, form, newPassword, settings, user, usernameInput]);
 
   const handleDiscard = () => {
     setForm(settings);
+    setUsernameInput(user?.username || "");
+    setEmailInput(user?.email || "");
+    setCurrentPassword("");
+    setNewPassword("");
+    setProfileError(null);
   };
 
   useEffect(() => {
@@ -153,12 +184,33 @@ export function SettingsView({
 
   const handleSave = async () => {
     setSaving(true);
+    setProfileError(null);
     try {
+      if (user) {
+        const nameChanged = (form.display_name || "").trim() !== (user.display_name || "");
+        const unameClean = usernameInput.trim().replace(/^@/, "").toLowerCase();
+        const usernameChanged = unameClean !== (user.username || "");
+        const emailChanged = user.provider === "email" && emailInput.trim() !== (user.email || "");
+        if (nameChanged || usernameChanged || emailChanged || newPassword) {
+          const updatedUser = await updateProfile({
+            display_name: (form.display_name || "").trim() || user.display_name,
+            username: unameClean || undefined,
+            email: user.provider === "email" ? emailInput.trim() : undefined,
+            current_password: newPassword ? currentPassword : undefined,
+            new_password: newPassword || undefined,
+          });
+          onUserUpdated?.(updatedUser);
+          setCurrentPassword("");
+          setNewPassword("");
+        }
+      }
       const updated = await updateSettings(form);
       onSettingsSaved(updated);
       setSavedNotice(true);
       if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
       savedTimerRef.current = setTimeout(() => setSavedNotice(false), 3000);
+    } catch (err) {
+      setProfileError(err instanceof Error ? err.message : "Gagal menyimpan perubahan.");
     } finally {
       setSaving(false);
     }
@@ -215,14 +267,21 @@ export function SettingsView({
               </div>
             </div>
           </div>
-          {openSection === "profile" ? (
-            <ChevronUp className="w-5 h-5 text-slate-400 shrink-0" />
-          ) : (
-            <ChevronDown className="w-5 h-5 text-slate-400 shrink-0" />
-          )}
+          <ChevronDown
+            className={`w-5 h-5 text-slate-400 shrink-0 transition-transform duration-300 ease-out ${
+              openSection === "profile" ? "rotate-180" : ""
+            }`}
+          />
         </button>
 
-        {openSection === "profile" && (
+        <div
+          className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${
+            openSection === "profile"
+              ? "grid-rows-[1fr] opacity-100"
+              : "grid-rows-[0fr] opacity-0 pointer-events-none"
+          }`}
+        >
+          <div className="overflow-hidden">
           <div className="px-5 pb-5 pt-1 border-t border-[#ECECF6] dark:border-[#2B2944] space-y-4">
             {/* Theme Picker */}
             <div className="pt-3">
@@ -239,8 +298,8 @@ export function SettingsView({
                       : "border-[#ECECF6] dark:border-[#2B2944] text-slate-500"
                   }`}
                 >
-                  <div className="w-9 h-9 rounded-xl bg-[#121121] text-[#9D85FF] flex items-center justify-center">
-                    <Moon className="w-4 h-4" />
+                  <div className="w-9 h-9 rounded-xl text-[#9D85FF] flex items-center justify-center">
+                    <Moon className="w-6 h-6" />
                   </div>
                   <div className="text-left">
                     <div className="text-sm font-extrabold">Gelap</div>
@@ -257,8 +316,8 @@ export function SettingsView({
                       : "border-[#ECECF6] dark:border-[#2B2944] text-slate-400"
                   }`}
                 >
-                  <div className="w-9 h-9 rounded-xl bg-[#F8F9FE] border border-slate-200 text-amber-500 flex items-center justify-center">
-                    <Sun className="w-4 h-4" />
+                  <div className="w-9 h-9 rounded-xl  text-amber-500 flex items-center justify-center">
+                    <Sun className="w-6 h-6" />
                   </div>
                   <div className="text-left">
                     <div className="text-sm font-extrabold">Terang</div>
@@ -307,8 +366,85 @@ export function SettingsView({
                 />
               </div>
             </div>
+
+            {user && (
+              <div>
+                <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">
+                  Username Unik
+                </label>
+                <div className="relative">
+                  <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-400">
+                    @
+                  </span>
+                  <input
+                    type="text"
+                    name="account_username"
+                    autoComplete="off"
+                    value={usernameInput.replace(/^@/, "")}
+                    onChange={(e) =>
+                      setUsernameInput(
+                        e.target.value.toLowerCase().replace(/[^a-z0-9_]/g, "")
+                      )
+                    }
+                    placeholder="username_unik"
+                    className="w-full rounded-2xl border border-[#ECECF6] dark:border-[#2B2944] bg-[#F8F9FE] dark:bg-[#141326] pl-8 pr-3.5 py-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#6949FF]/60"
+                  />
+                </div>
+                <p className="mt-1 text-[10px] text-slate-500 dark:text-slate-400">
+                  Huruf kecil, angka, atau underscore (3–32 karakter). Dipakai teman untuk mencarimu.
+                </p>
+              </div>
+            )}
+
+            {user?.provider === "email" && (
+              <div className="pt-3 border-t border-[#ECECF6] dark:border-[#2B2944] space-y-3">
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1 flex items-center gap-1">
+                    <Mail className="w-3.5 h-3.5 text-[#6949FF]" />
+                    <span>Email Akun</span>
+                  </label>
+                  <input
+                    type="email"
+                    name="account_email"
+                    value={emailInput}
+                    onChange={(e) => setEmailInput(e.target.value)}
+                    className="w-full rounded-2xl border border-[#ECECF6] dark:border-[#2B2944] bg-[#F8F9FE] dark:bg-[#141326] px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#6949FF]/60"
+                  />
+                </div>
+                <div className="space-y-2">
+                  <div className="text-xs font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
+                    <Lock className="w-3.5 h-3.5 text-[#6949FF]" />
+                    <span>Ubah Password (Opsional)</span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                    <input
+                      type="password"
+                      value={currentPassword}
+                      onChange={(e) => setCurrentPassword(e.target.value)}
+                      placeholder="Password saat ini"
+                      className="w-full rounded-2xl border border-[#ECECF6] dark:border-[#2B2944] bg-[#F8F9FE] dark:bg-[#141326] px-3.5 py-2 text-xs font-semibold"
+                    />
+                    <input
+                      type="password"
+                      minLength={6}
+                      value={newPassword}
+                      onChange={(e) => setNewPassword(e.target.value)}
+                      placeholder="Password baru (min. 6 karakter)"
+                      className="w-full rounded-2xl border border-[#ECECF6] dark:border-[#2B2944] bg-[#F8F9FE] dark:bg-[#141326] px-3.5 py-2 text-xs font-semibold"
+                    />
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {profileError && (
+              <div className="rounded-xl border border-rose-500/40 bg-rose-500/10 px-3 py-2 text-xs font-semibold text-rose-600 dark:text-rose-300">
+                {profileError}
+              </div>
+            )}
           </div>
-        )}
+          </div>
+        </div>
       </div>
 
       {/* 2. Pengalaman Bermain */}
@@ -335,14 +471,21 @@ export function SettingsView({
               </div>
             </div>
           </div>
-          {openSection === "gameplay" ? (
-            <ChevronUp className="w-5 h-5 text-slate-400 shrink-0" />
-          ) : (
-            <ChevronDown className="w-5 h-5 text-slate-400 shrink-0" />
-          )}
+          <ChevronDown
+            className={`w-5 h-5 text-slate-400 shrink-0 transition-transform duration-300 ease-out ${
+              openSection === "gameplay" ? "rotate-180" : ""
+            }`}
+          />
         </button>
 
-        {openSection === "gameplay" && (
+        <div
+          className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${
+            openSection === "gameplay"
+              ? "grid-rows-[1fr] opacity-100"
+              : "grid-rows-[0fr] opacity-0 pointer-events-none"
+          }`}
+        >
+          <div className="overflow-hidden">
           <div className="px-5 pb-5 pt-3 border-t border-[#ECECF6] dark:border-[#2B2944] space-y-3">
             <div>
               <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1.5">
@@ -378,7 +521,8 @@ export function SettingsView({
               />
             </div>
           </div>
-        )}
+          </div>
+        </div>
       </div>
 
       {/* 3. Default Pembuatan Kuis */}
@@ -402,14 +546,21 @@ export function SettingsView({
               </div>
             </div>
           </div>
-          {openSection === "generation" ? (
-            <ChevronUp className="w-5 h-5 text-slate-400 shrink-0" />
-          ) : (
-            <ChevronDown className="w-5 h-5 text-slate-400 shrink-0" />
-          )}
+          <ChevronDown
+            className={`w-5 h-5 text-slate-400 shrink-0 transition-transform duration-300 ease-out ${
+              openSection === "generation" ? "rotate-180" : ""
+            }`}
+          />
         </button>
 
-        {openSection === "generation" && (
+        <div
+          className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${
+            openSection === "generation"
+              ? "grid-rows-[1fr] opacity-100"
+              : "grid-rows-[0fr] opacity-0 pointer-events-none"
+          }`}
+        >
+          <div className="overflow-hidden">
           <div className="px-5 pb-5 pt-3 border-t border-[#ECECF6] dark:border-[#2B2944] space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
@@ -530,7 +681,8 @@ export function SettingsView({
               </div>
             </div>
           </div>
-        )}
+          </div>
+        </div>
       </div>
 
       {/* 4. Koneksi AI (Lanjutan — Collapsed by default) */}
@@ -556,14 +708,21 @@ export function SettingsView({
               </div>
             </div>
           </div>
-          {openSection === "ai" ? (
-            <ChevronUp className="w-5 h-5 text-slate-400 shrink-0" />
-          ) : (
-            <ChevronDown className="w-5 h-5 text-slate-400 shrink-0" />
-          )}
+          <ChevronDown
+            className={`w-5 h-5 text-slate-400 shrink-0 transition-transform duration-300 ease-out ${
+              openSection === "ai" ? "rotate-180" : ""
+            }`}
+          />
         </button>
 
-        {openSection === "ai" && (
+        <div
+          className={`grid transition-[grid-template-rows,opacity] duration-300 ease-out ${
+            openSection === "ai"
+              ? "grid-rows-[1fr] opacity-100"
+              : "grid-rows-[0fr] opacity-0 pointer-events-none"
+          }`}
+        >
+          <div className="overflow-hidden">
           <div className="px-5 pb-5 pt-3 border-t border-[#ECECF6] dark:border-[#2B2944] space-y-4">
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
@@ -656,8 +815,31 @@ export function SettingsView({
               </div>
             )}
           </div>
-        )}
+          </div>
+        </div>
       </div>
+
+      {/* 5. Keluar / Ganti Akun */}
+      {onLogout && (
+        <div className="card-surface rounded-3xl p-4 sm:p-5 flex items-center justify-between gap-3">
+          <div>
+            <div className="text-sm font-extrabold text-slate-900 dark:text-white">
+              Keluar atau Ganti Akun
+            </div>
+            <div className="text-xs text-slate-500 dark:text-slate-400">
+              Sesi login sekarang akan dihapus dari perangkat ini.
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => setLogoutConfirmOpen(true)}
+            className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-rose-500/12 hover:bg-rose-500/20 text-rose-600 dark:text-rose-300 text-xs font-extrabold transition cursor-pointer shrink-0"
+          >
+            <LogOut className="w-4 h-4" />
+            <span>Keluar</span>
+          </button>
+        </div>
+      )}
 
       {/* Smooth Fixed Bottom Dock: Saved Toast (stacks above when editing) + 2-Col Save/Discard Bar */}
       <div className="fixed inset-x-0 bottom-20 sm:bottom-6 z-40 px-4 flex flex-col items-center gap-2.5 pointer-events-none">
@@ -707,6 +889,51 @@ export function SettingsView({
           </div>
         </div>
       </div>
+      {/* Logout Confirmation Modal */}
+      {logoutConfirmOpen && onLogout && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setLogoutConfirmOpen(false)}
+        >
+          <div
+            className="w-full max-w-sm card-surface rounded-3xl p-5 sm:p-6 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-12 h-12 rounded-2xl bg-rose-500/15 text-rose-500 flex items-center justify-center">
+              <LogOut className="w-6 h-6" />
+            </div>
+            <div className="space-y-1">
+              <h3 className="text-base font-black text-slate-900 dark:text-white">
+                Yakin ingin keluar?
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                Sesi login kamu di perangkat ini akan dihapus dan kamu perlu masuk kembali untuk melanjutkan.
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setLogoutConfirmOpen(false)}
+                className="btn-pill-soft h-10 text-xs font-extrabold cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setLogoutConfirmOpen(false);
+                  onLogout();
+                }}
+                className="h-10 rounded-full bg-rose-500 hover:bg-rose-600 text-white text-xs font-extrabold transition cursor-pointer shadow-sm shadow-rose-500/30"
+              >
+                Ya, Keluar
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

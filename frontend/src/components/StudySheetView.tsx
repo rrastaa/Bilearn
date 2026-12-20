@@ -13,10 +13,12 @@ import {
   Printer,
   Quote,
   Search,
+  Share2,
   SlidersHorizontal,
 } from "lucide-react";
 import { MathText } from "./MathText";
 import { hasQuestionVisual, QuestionVisual } from "./QuestionVisual";
+import { ShareQuizModal } from "./ShareQuizModal";
 import { TimerSelector } from "./TimerSelector";
 import { exportQuizMarkdown } from "@/lib/exportUtils";
 import type { SavedPlaySession } from "@/lib/playSession";
@@ -46,6 +48,7 @@ export function StudySheetView({
   const [openIds, setOpenIds] = useState<Record<string, boolean>>({});
   const [showPlaySettings, setShowPlaySettings] = useState(false);
   const [showExportMenu, setShowExportMenu] = useState(false);
+  const [showShareModal, setShowShareModal] = useState(false);
   const [playConfig, setPlayConfig] = useState<PlayConfig>(defaultPlayConfig);
 
   const filteredQuestions = useMemo(() => {
@@ -110,6 +113,15 @@ export function StudySheetView({
           >
             <SlidersHorizontal className="w-3.5 h-3.5" />
             <span>Atur Main</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowShareModal(true)}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-[#6949FF]/50 hover:text-[#6949FF] text-xs font-semibold transition cursor-pointer"
+          >
+            <Share2 className="w-3.5 h-3.5" />
+            <span>Bagikan</span>
           </button>
 
           <button
@@ -477,6 +489,13 @@ export function StudySheetView({
           </div>
         )}
       </div>
+      {showShareModal && (
+        <ShareQuizModal
+          quizId={quiz.id}
+          quizTitle={quiz.title}
+          onClose={() => setShowShareModal(false)}
+        />
+      )}
     </div>
   );
 }

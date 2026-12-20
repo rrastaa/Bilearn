@@ -243,6 +243,7 @@ export interface JourneySummary {
 
 export interface AuthUser {
   id: string;
+  username?: string | null;
   email?: string | null;
   display_name: string;
   provider: "email" | "google" | "apple" | "guest" | string;
@@ -261,4 +262,67 @@ export interface AuthProvidersConfig {
   google_client_id?: string;
   apple_client_id?: string;
   supabase_url?: string;
+}
+
+export interface FriendItem {
+  id: string;
+  username?: string | null;
+  display_name: string;
+  email?: string | null;
+  avatar_url?: string | null;
+  created_at?: string;
+}
+
+export interface UserSearchItem {
+  id: string;
+  username?: string | null;
+  display_name: string;
+  avatar_url?: string | null;
+  relation: "none" | "accepted" | "pending_out" | "pending_in";
+}
+
+export interface FriendRequestItem extends FriendItem {
+  request_id: string;
+}
+
+export interface FriendsListResponse {
+  my_code: string;
+  my_username?: string | null;
+  friends: FriendItem[];
+  incoming_requests?: FriendRequestItem[];
+  outgoing_requests?: FriendRequestItem[];
+}
+
+export interface FriendProfileResponse {
+  user: FriendItem;
+  stats: {
+    total_quizzes: number;
+    total_questions_answered: number;
+    average_accuracy: number;
+    highest_score: number;
+    daily_streak: number;
+  };
+  quizzes: {
+    id: string;
+    title: string;
+    source_summary: string;
+    difficulty: string;
+    question_count: number;
+    created_at: string;
+  }[];
+}
+
+export interface SharedQuizPreview {
+  share_code: string;
+  owner_name: string;
+  quiz: QuizSet;
+}
+
+export interface ShareInboxItem {
+  share_code: string;
+  quiz_id: string;
+  quiz_title: string;
+  question_count: number;
+  sender_name: string;
+  created_at: string;
 }

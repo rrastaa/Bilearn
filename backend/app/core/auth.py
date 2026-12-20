@@ -49,12 +49,19 @@ async def resolve_user_from_request(
         token = auth_header[7:].strip()
         if token:
             res = await db.execute(
-                select(UserDB)
-                .join(UserSessionDB, UserSessionDB.user_id == UserDB.id)
+                select(UserSessionDB, UserDB)
+                .join(UserDB, UserSessionDB.user_id == UserDB.id)
                 .where(UserSessionDB.token == token)
             )
-            user = res.scalar_one_or_none()
-            if user:
+            pair = res.first()
+            if pair:
+                sess, user = pair
+                if sess.revoked_reason == "new_login":
+                    raise HTTPException(
+                        status_code=401,
+                        detail="SESSION_REPLACED: Ada yang baru saja login ke akunmu di perangkat lain.",
+                        headers={"X-Session-Replaced": "1"},
+                    )
                 return user
     return None
 

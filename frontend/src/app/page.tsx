@@ -14,6 +14,7 @@ import {
   Moon,
   Play,
   Plus,
+  ShieldAlert,
   Sparkles,
   Sun,
   User as UserIcon,
@@ -21,6 +22,12 @@ import {
   Zap,
 } from "lucide-react";
 import { AccountView } from "@/components/AccountView";
+import {
+  AvatarStudioView,
+  DEFAULT_AVATAR,
+  parseAvatarConfig,
+  saveAvatarConfig,
+} from "@/components/AvatarBuilder";
 import { AuthGateView } from "@/components/AuthGateView";
 import { DashboardView } from "@/components/DashboardView";
 import { FlashcardView } from "@/components/FlashcardView";
@@ -45,11 +52,14 @@ import {
   getMe,
   getQuiz,
   getSettings,
+  getSharedQuiz,
+  importSharedQuiz,
   listJourneys,
   listQuizzes,
   logoutAccount,
   recordAttempt,
   setAuthToken,
+  updateProfile,
 } from "@/lib/api";
 import { balanceQuestionsForPlay } from "@/lib/answerBalancer";
 import {
@@ -72,6 +82,7 @@ import type {
   QuizQuestion,
   QuizSet,
   QuizSetSummary,
+  SharedQuizPreview,
   TimerMode,
 } from "@/lib/types";
 
@@ -82,6 +93,7 @@ type ViewMode =
   | "journey"
   | "flashcards"
   | "account"
+  | "avatar"
   | "settings"
   | "arena"
   | "result"
@@ -130,6 +142,10 @@ export default function HomePage() {
   const [generatorMode, setGeneratorMode] = useState<CreateMode>("quiz");
   const [generatorModeSignal, setGeneratorModeSignal] = useState(0);
   const [loadingLibrary, setLoadingLibrary] = useState(false);
+  const [sharedPreview, setSharedPreview] = useState<SharedQuizPreview | null>(null);
+  const [importingShared, setImportingShared] = useState(false);
+  const [sessionReplacedOpen, setSessionReplacedOpen] = useState(false);
+  const lastSessionCheckRef = useRef<number>(0);
   const lastNonCreateViewRef = useRef<ViewMode>("dashboard");
 
   useEffect(() => {
@@ -137,6 +153,16 @@ export default function HomePage() {
       lastNonCreateViewRef.current = view;
     }
   }, [view]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const params = new URLSearchParams(window.location.search);
+    const shareCode = params.get("share");
+    if (!shareCode) return;
+    getSharedQuiz(shareCode)
+      .then((res) => setSharedPreview(res))
+      .catch(() => {});
+  }, []);
 
   const resumeCreateView = () => {
     setLibraryMenuOpen(false);
@@ -405,6 +431,41 @@ export default function HomePage() {
       instant_explanation: DEFAULT_SETTINGS.instant_explanation,
     });
   }, []);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const handleSessionReplaced = () => {
+      setAuthToken(null);
+      setAuthUser(null);
+      resetWorkspaceState();
+      setView("dashboard");
+      setAuthGateVisible(true);
+      setSessionReplacedOpen(true);
+    };
+    window.addEventListener("bilearn:session-replaced", handleSessionReplaced);
+    return () => {
+      window.removeEventListener("bilearn:session-replaced", handleSessionReplaced);
+    };
+  }, [resetWorkspaceState]);
+
+  // Check session when user returns to the tab/window (zero idle server load)
+  useEffect(() => {
+    if (!authUser || authUser.is_guest || typeof window === "undefined") return;
+    const checkOnFocus = () => {
+      if (document.visibilityState !== "visible") return;
+      if (!getAuthToken()) return;
+      const now = Date.now();
+      if (now - lastSessionCheckRef.current < 5000) return;
+      lastSessionCheckRef.current = now;
+      getMe().catch(() => {});
+    };
+    window.addEventListener("focus", checkOnFocus);
+    document.addEventListener("visibilitychange", checkOnFocus);
+    return () => {
+      window.removeEventListener("focus", checkOnFocus);
+      document.removeEventListener("visibilitychange", checkOnFocus);
+    };
+  }, [authUser]);
 
   const refreshLibrary = useCallback(async (uid?: string | null) => {
     const resolvedUid = uid !== undefined ? uid : authUser?.id;
@@ -945,27 +1006,36 @@ export default function HomePage() {
           <AccountView
             user={authUser}
             settings={settings}
+            stats={dashboardStats}
+            journeys={journeys}
             darkMode={darkMode}
             onToggleTheme={applyTheme}
             onOpenSettings={() => setView("settings")}
-            onUserUpdated={(nextUser) => setAuthUser(nextUser)}
-            onSettingsSaved={(next) => {
-              setSettings(next);
-              setPlayConfig({
-                timer_seconds: next.timer_seconds,
-                timer_mode: next.timer_mode || "per_question",
-                speed_scoring: next.speed_scoring,
-                sfx_enabled: next.sfx_enabled,
-                instant_explanation: next.instant_explanation,
-              });
+            onOpenAvatarStudio={() => setView("avatar")}
+            onOpenImportedQuiz={(quiz) => {
+              refreshLibrary();
+              setActiveQuiz(quiz);
+              setView("study");
             }}
             onSwitchToAuth={() => setAuthGateVisible(true)}
-            onLogout={async () => {
-              await logoutAccount();
-              setAuthUser(null);
-              resetWorkspaceState();
-              setView("dashboard");
-              setAuthGateVisible(true);
+          />
+        )}
+
+        {view === "avatar" && authUser && (
+          <AvatarStudioView
+            initialConfig={parseAvatarConfig(authUser.avatar_url, authUser.id) || DEFAULT_AVATAR}
+            onBack={() => setView("account")}
+            onSave={async (next) => {
+              saveAvatarConfig(next, authUser.id);
+              try {
+                const updated = await updateProfile({
+                  avatar_url: JSON.stringify(next),
+                });
+                setAuthUser(updated);
+              } catch {
+                // ignore network error, localStorage already saved
+              }
+              setView("account");
             }}
           />
         )}
@@ -973,9 +1043,18 @@ export default function HomePage() {
         {view === "settings" && (
           <SettingsView
             settings={settings}
+            user={authUser}
             darkMode={darkMode}
             onToggleTheme={applyTheme}
             onBack={() => setView("account")}
+            onUserUpdated={(nextUser) => setAuthUser(nextUser)}
+            onLogout={async () => {
+              await logoutAccount();
+              setAuthUser(null);
+              resetWorkspaceState();
+              setView("dashboard");
+              setAuthGateVisible(true);
+            }}
             onSettingsSaved={(next) => {
               setSettings(next);
               setPlayConfig({
@@ -1161,7 +1240,7 @@ export default function HomePage() {
                   : "translate-y-0 scale-0 opacity-0 pointer-events-none"
               }`}
             >
-              <span className="w-12 h-12 rounded-full bg-gradient-to-br from-[#6949FF] to-[#8B5CF6] text-white flex items-center justify-center shadow-[0_5px_0_#4728D6,0_10px_20px_rgba(105,73,255,0.4)] border-2 border-white/80 dark:border-[#1B1A2E] active:translate-y-0.5">
+              <span className="w-12 h-12 rounded-full bg-gradient-to-br from-[#6949FF] to-[#8B5CF6] text-white flex items-center justify-center shadow-[0_5px_0_#4728D6,0_10px_20px_rgba(105,73,255,0.4)]  active:translate-y-0.5">
                 <BookOpen className="w-5 h-5" />
               </span>
               <span className="px-2.5 py-0.5 rounded-full bg-white dark:bg-[#22203A] text-slate-900 dark:text-white text-[11px] font-extrabold shadow-md border border-[#ECECF6] dark:border-[#2B2944] whitespace-nowrap">
@@ -1188,7 +1267,7 @@ export default function HomePage() {
                   : "translate-y-0 scale-0 opacity-0 pointer-events-none"
               }`}
             >
-              <span className="w-12 h-12 rounded-full bg-gradient-to-br from-[#FBBF24] to-[#F59E0B] text-slate-950 flex items-center justify-center shadow-[0_5px_0_#B45309,0_10px_20px_rgba(245,158,11,0.4)] border-2 border-white/80 dark:border-[#1B1A2E] active:translate-y-0.5">
+              <span className="w-12 h-12 rounded-full bg-gradient-to-br from-[#FBBF24] to-[#F59E0B] text-slate-950 flex items-center justify-center shadow-[0_5px_0_#B45309,0_10px_20px_rgba(245,158,11,0.4)] active:translate-y-0.5">
                 <Compass className="w-5 h-5" />
               </span>
               <span className="px-2.5 py-0.5 rounded-full bg-white dark:bg-[#22203A] text-slate-900 dark:text-white text-[11px] font-extrabold shadow-md border border-[#ECECF6] dark:border-[#2B2944] whitespace-nowrap">
@@ -1293,6 +1372,108 @@ export default function HomePage() {
             </button>
           </div>
         </nav>
+      )}
+
+      {/* Shared Quiz Link Preview Modal (?share=...) */}
+      {sharedPreview && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => {
+            setSharedPreview(null);
+            if (typeof window !== "undefined") {
+              window.history.replaceState({}, "", window.location.pathname);
+            }
+          }}
+        >
+          <div
+            className="w-full max-w-md card-surface rounded-3xl p-5 sm:p-6 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="space-y-1">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-full bg-[#6949FF]/15 text-[#6949FF] dark:text-[#C4B5FF]">
+                Materi Dibagikan oleh {sharedPreview.owner_name}
+              </span>
+              <h3 className="text-lg font-black text-slate-900 dark:text-white leading-snug pt-1">
+                {sharedPreview.quiz.title}
+              </h3>
+              <p className="text-xs text-slate-500 dark:text-slate-400">
+                {sharedPreview.quiz.questions.length} Soal ·{" "}
+                {sharedPreview.quiz.source_summary || "Siap dipelajari atau dimainkan"}
+              </p>
+            </div>
+
+            <div className="flex flex-col sm:flex-row gap-2.5 pt-1">
+              <button
+                type="button"
+                disabled={importingShared}
+                onClick={async () => {
+                  setImportingShared(true);
+                  try {
+                    const imported = await importSharedQuiz(sharedPreview.share_code);
+                    refreshLibrary();
+                    setActiveQuiz(imported);
+                    setSharedPreview(null);
+                    if (typeof window !== "undefined") {
+                      window.history.replaceState({}, "", window.location.pathname);
+                    }
+                    setView("study");
+                  } catch {
+                    setImportingShared(false);
+                  }
+                }}
+                className="btn-pill-primary flex-1 h-11 inline-flex items-center justify-center gap-1.5 text-xs font-extrabold cursor-pointer disabled:opacity-60"
+              >
+                {importingShared ? "Menyimpan..." : "Simpan ke Library & Buka"}
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const q = sharedPreview.quiz;
+                  setSharedPreview(null);
+                  if (typeof window !== "undefined") {
+                    window.history.replaceState({}, "", window.location.pathname);
+                  }
+                  startArenaWithQuiz(q);
+                }}
+                className="btn-pill-soft h-11 px-4 text-xs font-extrabold cursor-pointer"
+              >
+                Main Langsung
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Session Replaced / Logged In Elsewhere Pop-up */}
+      {sessionReplacedOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-[70] bg-black/70 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div className="w-full max-w-sm card-surface rounded-3xl p-6 space-y-4 shadow-2xl text-center">
+            <div className="mx-auto w-14 h-14 rounded-2xl bg-amber-500/15 text-amber-500 flex items-center justify-center">
+              <ShieldAlert className="w-7 h-7" />
+            </div>
+            <div className="space-y-1.5">
+              <h3 className="text-lg font-black text-slate-900 dark:text-white">
+                Ada yang Login di Akunmu
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                Akun ini baru saja digunakan untuk masuk di perangkat atau browser lain, sehingga sesi ini otomatis keluar.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setSessionReplacedOpen(false)}
+              className="btn-pill-primary w-full h-11 text-sm font-extrabold cursor-pointer"
+            >
+              Oke, Mengerti
+            </button>
+          </div>
+        </div>
       )}
 
       {/* Left-edge Swipe-Back Visual Indicator */}

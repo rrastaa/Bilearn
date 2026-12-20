@@ -1,7 +1,8 @@
+import re
 import uuid
 from fastapi import APIRouter, Depends, HTTPException, Request
 from pydantic import BaseModel
-from sqlalchemy import delete, select
+from sqlalchemy import delete, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.auth import (
@@ -25,6 +26,7 @@ router = APIRouter(prefix="/api/auth", tags=["auth"])
 
 class UserOut(BaseModel):
     id: str
+    username: str | None = None
     email: str | None = None
     display_name: str
     provider: str
@@ -57,7 +59,9 @@ class GuestRequest(BaseModel):
 
 class UpdateProfileRequest(BaseModel):
     display_name: str | None = None
+    username: str | None = None
     email: str | None = None
+    avatar_url: str | None = None
     current_password: str | None = None
     new_password: str | None = None
 
@@ -73,6 +77,7 @@ class OAuthTokenRequest(BaseModel):
 def _to_user_out(u: UserDB) -> UserOut:
     return UserOut(
         id=u.id,
+        username=u.username,
         email=u.email,
         display_name=u.display_name,
         provider=u.provider,
@@ -81,7 +86,26 @@ def _to_user_out(u: UserDB) -> UserOut:
     )
 
 
+async def generate_unique_username(db: AsyncSession, seed_name: str) -> str:
+    slug = re.sub(r"[^a-z0-9_]", "", (seed_name or "").lower().replace(" ", "_"))
+    if len(slug) < 3:
+        slug = "pelajar"
+    slug = slug[:20]
+    for _ in range(8):
+        candidate = f"{slug}_{uuid.uuid4().hex[:4]}"
+        dup = (await db.execute(select(UserDB.id).where(UserDB.username == candidate))).scalar_one_or_none()
+        if not dup:
+            return candidate
+    return f"user_{uuid.uuid4().hex[:8]}"
+
+
 async def _create_persistent_session(db: AsyncSession, user_id: str) -> str:
+    # Single-active-session: mark previous active sessions as replaced by new login
+    await db.execute(
+        update(UserSessionDB)
+        .where(UserSessionDB.user_id == user_id, UserSessionDB.revoked_reason.is_(None))
+        .values(revoked_reason="new_login")
+    )
     token = generate_session_token()
     db.add(UserSessionDB(token=token, user_id=user_id))
     return token
@@ -111,10 +135,13 @@ async def register(payload: RegisterRequest, db: AsyncSession = Depends(get_db))
         raise HTTPException(status_code=409, detail="Email sudah terdaftar. Silakan masuk.")
 
     user_id = f"usr_{uuid.uuid4().hex[:16]}"
+    dname = payload.display_name.strip() or email_clean.split("@")[0]
+    uname = await generate_unique_username(db, dname)
     user = UserDB(
         id=user_id,
+        username=uname,
         email=email_clean,
-        display_name=payload.display_name.strip() or email_clean.split("@")[0],
+        display_name=dname,
         password_hash=hash_password(payload.password),
         provider="email",
     )
@@ -150,10 +177,13 @@ async def login_guest(payload: GuestRequest, db: AsyncSession = Depends(get_db))
     res = await db.execute(select(UserDB).where(UserDB.id == guest_id))
     user = res.scalar_one_or_none()
     if not user:
+        dname = (payload.display_name or "").strip() or "Tamu"
+        uname = await generate_unique_username(db, dname)
         user = UserDB(
             id=guest_id,
+            username=uname,
             email=None,
-            display_name=(payload.display_name or "").strip() or "Tamu",
+            display_name=dname,
             password_hash=None,
             provider="guest",
         )
@@ -231,8 +261,10 @@ async def oauth_login(
     user = res.scalar_one_or_none()
     is_new_user = user is None
     if not user:
+        uname = await generate_unique_username(db, name)
         user = UserDB(
             id=f"usr_{uuid.uuid4().hex[:16]}",
+            username=uname,
             email=email_clean or None,
             display_name=name,
             provider=provider,
@@ -275,6 +307,23 @@ async def update_me(
         cleaned = payload.display_name.strip()
         if cleaned:
             user.display_name = cleaned
+
+    if payload.username is not None:
+        uname_clean = payload.username.strip().lstrip("@").lower()
+        if uname_clean:
+            if not re.fullmatch(r"[a-z0-9_]{3,32}", uname_clean):
+                raise HTTPException(
+                    status_code=400,
+                    detail="Username harus 3–32 karakter (huruf kecil, angka, atau underscore).",
+                )
+            if uname_clean != user.username:
+                dup = await db.execute(select(UserDB).where(UserDB.username == uname_clean))
+                if dup.scalar_one_or_none():
+                    raise HTTPException(status_code=409, detail="Username sudah dipakai pengguna lain.")
+                user.username = uname_clean
+
+    if payload.avatar_url is not None:
+        user.avatar_url = payload.avatar_url
 
     if payload.email is not None and user.provider == "email":
         email_clean = payload.email.strip().lower()

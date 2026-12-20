@@ -7,6 +7,8 @@ import type {
   DashboardStats,
   Difficulty,
   ExtractedImage,
+  FriendProfileResponse,
+  FriendsListResponse,
   GenerateProgressEvent,
   GradeEssayResponse,
   Journey,
@@ -20,8 +22,11 @@ import type {
   QuizQuestion,
   QuizSet,
   QuizSetSummary,
+  ShareInboxItem,
+  SharedQuizPreview,
   SourceMode,
   SourceSection,
+  UserSearchItem,
   VisualMode,
 } from "./types";
 
@@ -87,11 +92,27 @@ export function getAuthHeaders(extra?: HeadersInit): Record<string, string> {
   return headers;
 }
 
-function authFetch(url: string, init: RequestInit = {}): Promise<Response> {
-  return fetch(url, {
+async function authFetch(url: string, init: RequestInit = {}): Promise<Response> {
+  const res = await fetch(url, {
     ...init,
     headers: getAuthHeaders(init.headers),
   });
+  if (res.status === 401 && typeof window !== "undefined") {
+    const headerReplaced = res.headers.get("X-Session-Replaced") === "1";
+    let bodyReplaced = false;
+    if (!headerReplaced) {
+      try {
+        const text = await res.clone().text();
+        bodyReplaced = text.includes("SESSION_REPLACED");
+      } catch {
+        // ignore clone errors
+      }
+    }
+    if (headerReplaced || bodyReplaced) {
+      window.dispatchEvent(new CustomEvent("bilearn:session-replaced"));
+    }
+  }
+  return res;
 }
 
 export async function getAuthProviders(): Promise<AuthProvidersConfig> {
@@ -106,7 +127,9 @@ export async function getMe(): Promise<AuthUser> {
 
 export async function updateProfile(payload: {
   display_name?: string;
+  username?: string;
   email?: string;
+  avatar_url?: string;
   current_password?: string;
   new_password?: string;
 }): Promise<AuthUser> {
@@ -500,4 +523,98 @@ export async function completeJourneyStage(
     }
   );
   return handleJson<Journey>(res);
+}
+
+// ==================== FRIENDS & SHARE ====================
+
+export async function listFriends(): Promise<FriendsListResponse> {
+  const res = await authFetch(`${getApiBase()}/api/friends`);
+  return handleJson<FriendsListResponse>(res);
+}
+
+export async function searchUsersForFriend(q: string): Promise<{ users: UserSearchItem[] }> {
+  const res = await authFetch(
+    `${getApiBase()}/api/friends/search?q=${encodeURIComponent(q)}`
+  );
+  return handleJson<{ users: UserSearchItem[] }>(res);
+}
+
+export async function addFriend(identifier: string): Promise<{ status: "pending" | "accepted"; friend: { id: string; display_name: string; email?: string | null; avatar_url?: string | null } }> {
+  const res = await authFetch(`${getApiBase()}/api/friends/add`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ identifier }),
+  });
+  return handleJson(res);
+}
+
+export async function acceptFriendRequest(requestId: string): Promise<void> {
+  const res = await authFetch(
+    `${getApiBase()}/api/friends/requests/${encodeURIComponent(requestId)}/accept`,
+    { method: "POST" }
+  );
+  await handleJson<{ ok: boolean }>(res);
+}
+
+export async function rejectFriendRequest(requestId: string): Promise<void> {
+  const res = await authFetch(
+    `${getApiBase()}/api/friends/requests/${encodeURIComponent(requestId)}/reject`,
+    { method: "POST" }
+  );
+  await handleJson<{ ok: boolean }>(res);
+}
+
+export async function getFriendProfile(friendUserId: string): Promise<FriendProfileResponse> {
+  const res = await authFetch(
+    `${getApiBase()}/api/friends/${encodeURIComponent(friendUserId)}/profile`
+  );
+  return handleJson<FriendProfileResponse>(res);
+}
+
+export async function cloneFriendQuiz(
+  friendUserId: string,
+  quizId: string
+): Promise<QuizSet> {
+  const res = await authFetch(
+    `${getApiBase()}/api/friends/${encodeURIComponent(friendUserId)}/clone-quiz/${encodeURIComponent(quizId)}`,
+    { method: "POST" }
+  );
+  return handleJson<QuizSet>(res);
+}
+
+export async function removeFriend(friendUserId: string): Promise<void> {
+  const res = await authFetch(`${getApiBase()}/api/friends/${friendUserId}`, {
+    method: "DELETE",
+  });
+  await handleJson<{ ok: boolean }>(res);
+}
+
+export async function createShareLink(
+  quizId: string,
+  recipientUserId?: string
+): Promise<{ share_code: string; quiz_id: string }> {
+  const res = await authFetch(`${getApiBase()}/api/share/quiz/${quizId}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ recipient_user_id: recipientUserId || null }),
+  });
+  return handleJson(res);
+}
+
+export async function getSharedQuiz(shareCode: string): Promise<SharedQuizPreview> {
+  const res = await fetch(`${getApiBase()}/api/share/${encodeURIComponent(shareCode)}`);
+  return handleJson<SharedQuizPreview>(res);
+}
+
+export async function importSharedQuiz(shareCode: string): Promise<QuizSet> {
+  const res = await authFetch(
+    `${getApiBase()}/api/share/${encodeURIComponent(shareCode)}/import`,
+    { method: "POST" }
+  );
+  return handleJson<QuizSet>(res);
+}
+
+export async function listShareInbox(): Promise<{ items: ShareInboxItem[] }> {
+  const res = await authFetch(`${getApiBase()}/api/share/inbox/list`);
+  return handleJson(res);
 }

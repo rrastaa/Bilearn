@@ -94,6 +94,29 @@ async def init_db():
     async with engine.begin() as conn:
         await conn.run_sync(Base.metadata.create_all)
         is_pg = engine.dialect.name == "postgresql"
+        if is_pg:
+            await conn.execute(
+                text("ALTER TABLE friendships ADD COLUMN IF NOT EXISTS status VARCHAR(24) DEFAULT 'accepted'")
+            )
+            await conn.execute(
+                text("ALTER TABLE users ADD COLUMN IF NOT EXISTS username VARCHAR(48)")
+            )
+            await conn.execute(
+                text("CREATE UNIQUE INDEX IF NOT EXISTS ix_users_username ON users (username)")
+            )
+            await conn.execute(
+                text("ALTER TABLE user_sessions ADD COLUMN IF NOT EXISTS revoked_reason VARCHAR(64)")
+            )
+        else:
+            for stmt in (
+                "ALTER TABLE friendships ADD COLUMN status VARCHAR(24) DEFAULT 'accepted'",
+                "ALTER TABLE users ADD COLUMN username VARCHAR(48)",
+                "ALTER TABLE user_sessions ADD COLUMN revoked_reason VARCHAR(64)",
+            ):
+                try:
+                    await conn.execute(text(stmt))
+                except Exception:
+                    pass
         for table in ("quiz_sets", "quiz_attempts", "app_settings"):
             if is_pg:
                 await conn.execute(
@@ -104,3 +127,21 @@ async def init_db():
                     await conn.execute(text(f"ALTER TABLE {table} ADD COLUMN user_id VARCHAR(64)"))
                 except Exception:
                     pass
+
+    # Backfill unique usernames for any existing users without one
+    import re
+    import uuid
+    from sqlalchemy import select
+    async with AsyncSessionLocal() as session:
+        rows = (
+            await session.execute(
+                select(db_models.UserDB).where(db_models.UserDB.username.is_(None))
+            )
+        ).scalars().all()
+        if rows:
+            for u in rows:
+                slug = re.sub(r"[^a-z0-9_]", "", (u.display_name or "").lower().replace(" ", "_"))
+                if len(slug) < 3:
+                    slug = "pelajar"
+                u.username = f"{slug[:20]}_{uuid.uuid4().hex[:4]}"
+            await session.commit()
