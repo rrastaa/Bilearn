@@ -121,12 +121,21 @@ async def list_friends(
     }
 
 
+async def _require_non_guest(db: AsyncSession, user_id: str) -> None:
+    provider = (
+        await db.execute(select(UserDB.provider).where(UserDB.id == user_id))
+    ).scalar_one_or_none()
+    if provider == "guest":
+        raise HTTPException(status_code=403, detail="Login untuk menambah teman.")
+
+
 @router.get("/friends/search")
 async def search_users(
     q: str = "",
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
+    await _require_non_guest(db, user_id)
     term = q.strip()
     if len(term) < 2:
         return {"users": []}
@@ -141,6 +150,7 @@ async def search_users(
             .where(
                 and_(
                     UserDB.id != user_id,
+                    UserDB.provider != "guest",
                     or_(
                         UserDB.username.ilike(pattern_uname),
                         UserDB.display_name.ilike(pattern_name),
@@ -203,6 +213,7 @@ async def add_friend(
     user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
+    await _require_non_guest(db, user_id)
     ident = req.identifier.strip()
     if not ident:
         raise HTTPException(status_code=400, detail="Masukkan username, email, atau ID teman.")

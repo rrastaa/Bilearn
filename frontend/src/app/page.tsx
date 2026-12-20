@@ -23,6 +23,7 @@ import {
 } from "lucide-react";
 import { AccountView } from "@/components/AccountView";
 import {
+  AvatarCharacter,
   AvatarStudioView,
   DEFAULT_AVATAR,
   parseAvatarConfig,
@@ -680,6 +681,12 @@ export default function HomePage() {
     );
   }
 
+  const navAvatarConfig = authUser
+    ? parseAvatarConfig(authUser.avatar_url, authUser.id) || DEFAULT_AVATAR
+    : null;
+  const isAccountTabActive =
+    !libraryMenuOpen && (view === "account" || view === "avatar" || view === "settings");
+
   return (
     <div className="min-h-screen flex flex-col">
       {/* Top Navigation */}
@@ -842,13 +849,25 @@ export default function HomePage() {
                   setLibraryMenuOpen(false);
                   setView("account");
                 }}
-                className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-bold transition cursor-pointer ${
-                  !libraryMenuOpen && (view === "account" || view === "settings")
+                className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-sm font-bold transition cursor-pointer ${
+                  isAccountTabActive
                     ? "bg-[#6949FF] text-white shadow-sm shadow-[#6949FF]/30"
                     : "text-slate-600 dark:text-slate-300 hover:bg-[#6949FF]/10 hover:text-[#6949FF] dark:hover:text-[#B9ABFF]"
                 }`}
               >
-                <UserIcon className="w-4 h-4" />
+                {navAvatarConfig ? (
+                  <span
+                    className={`rounded-full overflow-hidden shrink-0 ${
+                      isAccountTabActive ? "ring-2 ring-white/80" : "ring-1 ring-black/10 dark:ring-white/15"
+                    }`}
+                  >
+                    <AvatarCharacter config={navAvatarConfig} size={22} />
+                  </span>
+                ) : (
+                  <span className="w-5 h-5 rounded-full bg-[#6949FF]/15 text-[#6949FF] dark:text-[#C4B5FF] text-[10px] font-black flex items-center justify-center shrink-0">
+                    {(authUser?.display_name || "P")[0].toUpperCase()}
+                  </span>
+                )}
                 <span>Akun</span>
               </button>
             </div>
@@ -1207,7 +1226,7 @@ export default function HomePage() {
           <div
             aria-hidden={!libraryMenuOpen}
             onClick={() => setLibraryMenuOpen(false)}
-            className={`md:hidden fixed inset-0 z-40 bg-black/30 backdrop-blur-[1px] transition-opacity duration-200 ${
+            className={`md:hidden fixed inset-0 z-40 bg-black/35 transition-opacity duration-200 will-change-[opacity] ${
               libraryMenuOpen
                 ? "opacity-100 pointer-events-auto"
                 : "opacity-0 pointer-events-none"
@@ -1282,94 +1301,208 @@ export default function HomePage() {
       {view !== "arena" && (
         <nav className="md:hidden fixed bottom-0 inset-x-0 z-50 border-t border-[#ECECF6] dark:border-[#2B2944] bg-white/95 dark:bg-[#1B1A2E]/95 backdrop-blur-md pb-safe no-print">
           <div className="grid grid-cols-5 h-16 items-center">
-            <button
-              type="button"
-              data-no-sfx
-              onClick={() => {
-                setLibraryMenuOpen(false);
-                refreshLibrary();
-                setView("dashboard");
-              }}
-              className={`flex flex-col items-center justify-center gap-1 text-[11px] font-bold transition cursor-pointer ${
-                !libraryMenuOpen && view === "dashboard"
-                  ? "text-[#6949FF] dark:text-[#9D85FF]"
-                  : "text-slate-500 dark:text-slate-400"
-              }`}
-            >
-              <Home className="w-5 h-5" />
-              <span>Beranda</span>
-            </button>
+            {(() => {
+              const isHomeActive = !libraryMenuOpen && view === "dashboard";
+              const isFlashcardsActive = !libraryMenuOpen && view === "flashcards";
+              const isLibraryActive =
+                view === "library" ||
+                view === "study" ||
+                view === "journey" ||
+                view === "result" ||
+                libraryMenuOpen;
 
-            <button
-              type="button"
-              data-no-sfx
-              onClick={() => {
-                setLibraryMenuOpen(false);
-                refreshLibrary();
-                setView("flashcards");
-              }}
-              className={`flex flex-col items-center justify-center gap-1 text-[11px] font-bold transition cursor-pointer ${
-                !libraryMenuOpen && view === "flashcards"
-                  ? "text-[#6949FF] dark:text-[#9D85FF]"
-                  : "text-slate-500 dark:text-slate-400"
-              }`}
-            >
-              <Layers className="w-5 h-5" />
-              <span>Flashcard</span>
-            </button>
+              const renderActiveGlow = (active: boolean) => (
+                <>
+                  {/* Upward soft light beam
+                  <span
+                    aria-hidden="true"
+                    className={`pointer-events-none absolute inset-x-1.5 bottom-0 h-12 origin-bottom bg-gradient-to-t from-[#6949FF]/25 via-[#6949FF]/10 to-transparent dark:from-[#9D85FF]/30 dark:via-[#9D85FF]/12 dark:to-transparent transition-all duration-300 ease-out ${
+                      active ? "opacity-100 scale-y-100" : "opacity-0 scale-y-0"
+                    }`}
+                  /> */}
+                  {/* Glowing horizontal bottom bar */}
+                  <span
+                    aria-hidden="true"
+                    className={`pointer-events-none absolute bottom-0 left-1/2 -translate-x-1/2 h-[3px] w-9 rounded-t-full bg-[#6949FF] dark:bg-[#9D85FF] shadow-[0_-2px_12px_rgba(105,73,255,0.85)] dark:shadow-[0_-2px_14px_rgba(157,133,255,0.9)] transition-all duration-300 ease-out ${
+                      active ? "opacity-100 scale-x-100" : "opacity-0 scale-x-0"
+                    }`}
+                  />
+                </>
+              );
 
-            {/* Floating Center '+' Create Quiz Button */}
-            <div className="flex items-center justify-center">
-              <button
-                type="button"
-                data-no-sfx
-                onClick={resumeCreateView}
-                aria-label="Buat Baru"
-                className={`-mt-6 w-14 h-14 rounded-full bg-[#6949FF] hover:bg-[#775AFF] text-white flex items-center justify-center shadow-[0_6px_18px_rgba(105,73,255,0.5)] border-4 border-[#F8F9FE] dark:border-[#121121] active:scale-95 transition cursor-pointer ${
-                  !libraryMenuOpen && view === "create" ? "ring-2 ring-[#9D85FF]" : ""
-                }`}
-              >
-                <Plus className="w-7 h-7 stroke-[2.75]" />
-              </button>
-            </div>
+              return (
+                <>
+                  <button
+                    type="button"
+                    data-no-sfx
+                    onClick={() => {
+                      setLibraryMenuOpen(false);
+                      refreshLibrary();
+                      setView("dashboard");
+                    }}
+                    className={`relative h-full overflow-hidden flex flex-col items-center justify-center text-[11px] font-bold transition-colors duration-200 cursor-pointer ${
+                      isHomeActive
+                        ? "text-[#6949FF] dark:text-[#9D85FF]"
+                        : "text-slate-500 dark:text-slate-400"
+                    }`}
+                  >
+                    {renderActiveGlow(isHomeActive)}
+                    <span
+                      style={{ transitionTimingFunction: "cubic-bezier(0.34, 1.45, 0.64, 1)" }}
+                      className={`relative z-10 transition-transform duration-300 ${
+                        isHomeActive ? "scale-150 -translate-y-0.5" : "scale-100"
+                      }`}
+                    >
+                      <Home className="w-5 h-5" />
+                    </span>
+                    <span
+                      className={`relative z-10 overflow-hidden transition-all duration-250 ease-out ${
+                        isHomeActive
+                          ? "max-h-0 opacity-0 translate-y-1 mt-0"
+                          : "max-h-4 opacity-100 translate-y-0 mt-1"
+                      }`}
+                    >
+                      Beranda
+                    </span>
+                  </button>
 
-            <button
-              type="button"
-              data-no-sfx
-              onClick={() => setLibraryMenuOpen((v) => !v)}
-              className={`relative flex flex-col items-center justify-center gap-1 text-[11px] font-bold transition cursor-pointer ${
-                view === "library" || view === "study" || view === "journey" || view === "result" || libraryMenuOpen
-                  ? "text-[#6949FF] dark:text-[#9D85FF]"
-                  : "text-slate-500 dark:text-slate-400"
-              }`}
-            >
-              <div className="relative">
-                <Library className="w-5 h-5" />
-                {quizzes.length > 0 && (
-                  <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-[#6949FF] text-white text-[10px] font-extrabold flex items-center justify-center">
-                    {quizzes.length}
-                  </span>
-                )}
-              </div>
-              <span>Library</span>
-            </button>
+                  <button
+                    type="button"
+                    data-no-sfx
+                    onClick={() => {
+                      setLibraryMenuOpen(false);
+                      refreshLibrary();
+                      setView("flashcards");
+                    }}
+                    className={`relative h-full overflow-hidden flex flex-col items-center justify-center text-[11px] font-bold transition-colors duration-200 cursor-pointer ${
+                      isFlashcardsActive
+                        ? "text-[#6949FF] dark:text-[#9D85FF]"
+                        : "text-slate-500 dark:text-slate-400"
+                    }`}
+                  >
+                    {renderActiveGlow(isFlashcardsActive)}
+                    <span
+                      style={{ transitionTimingFunction: "cubic-bezier(0.34, 1.45, 0.64, 1)" }}
+                      className={`relative z-10 transition-transform duration-300 ${
+                        isFlashcardsActive ? "scale-150 -translate-y-0.5" : "scale-100"
+                      }`}
+                    >
+                      <Layers className="w-5 h-5" />
+                    </span>
+                    <span
+                      className={`relative z-10 overflow-hidden transition-all duration-250 ease-out ${
+                        isFlashcardsActive
+                          ? "max-h-0 opacity-0 translate-y-1 mt-0"
+                          : "max-h-4 opacity-100 translate-y-0 mt-1"
+                      }`}
+                    >
+                      Flashcard
+                    </span>
+                  </button>
 
-            <button
-              type="button"
-              data-no-sfx
-              onClick={() => {
-                setLibraryMenuOpen(false);
-                setView("account");
-              }}
-              className={`flex flex-col items-center justify-center gap-1 text-[11px] font-bold transition cursor-pointer ${
-                !libraryMenuOpen && (view === "account" || view === "settings")
-                  ? "text-[#6949FF] dark:text-[#9D85FF]"
-                  : "text-slate-500 dark:text-slate-400"
-              }`}
-            >
-              <UserIcon className="w-5 h-5" />
-              <span>Akun</span>
-            </button>
+                  {/* Floating Center '+' Create Quiz Button */}
+                  <div className="flex items-center justify-center">
+                    <button
+                      type="button"
+                      data-no-sfx
+                      onClick={resumeCreateView}
+                      aria-label="Buat Baru"
+                      className={`-mt-6 w-14 h-14 rounded-full bg-[#6949FF] hover:bg-[#775AFF] text-white flex items-center justify-center shadow-[0_6px_18px_rgba(105,73,255,0.5)] border-4 border-[#F8F9FE] dark:border-[#121121] active:scale-95 transition cursor-pointer ${
+                        !libraryMenuOpen && view === "create" ? "ring-2 ring-[#9D85FF] scale-105" : ""
+                      }`}
+                    >
+                      <Plus className="w-7 h-7 stroke-[2.75]" />
+                    </button>
+                  </div>
+
+                  <button
+                    type="button"
+                    data-no-sfx
+                    onClick={() => setLibraryMenuOpen((v) => !v)}
+                    className={`relative h-full overflow-hidden flex flex-col items-center justify-center text-[11px] font-bold transition-colors duration-200 cursor-pointer ${
+                      isLibraryActive
+                        ? "text-[#6949FF] dark:text-[#9D85FF]"
+                        : "text-slate-500 dark:text-slate-400"
+                    }`}
+                  >
+                    {renderActiveGlow(isLibraryActive)}
+                    <span
+                      style={{ transitionTimingFunction: "cubic-bezier(0.34, 1.45, 0.64, 1)" }}
+                      className={`relative z-10 will-change-transform transition-transform duration-300 ${
+                        isLibraryActive ? "scale-150 -translate-y-0.5" : "scale-100"
+                      }`}
+                    >
+                      <Library className="w-5 h-5" />
+                      {quizzes.length > 0 && (
+                        <span className="absolute -top-1.5 -right-2.5 min-w-[16px] h-4 px-1 rounded-full bg-[#6949FF] text-white text-[10px] font-extrabold flex items-center justify-center">
+                          {quizzes.length}
+                        </span>
+                      )}
+                    </span>
+                    <span
+                      className={`relative z-10 overflow-hidden transition-all duration-250 ease-out ${
+                        isLibraryActive
+                          ? "max-h-0 opacity-0 translate-y-1 mt-0"
+                          : "max-h-4 opacity-100 translate-y-0 mt-1"
+                      }`}
+                    >
+                      Library
+                    </span>
+                  </button>
+
+                  <button
+                    type="button"
+                    data-no-sfx
+                    onClick={() => {
+                      setLibraryMenuOpen(false);
+                      setView("account");
+                    }}
+                    className={`relative h-full overflow-hidden flex flex-col items-center justify-center text-[11px] font-bold transition-colors duration-200 cursor-pointer ${
+                      isAccountTabActive
+                        ? "text-[#6949FF] dark:text-[#9D85FF]"
+                        : "text-slate-500 dark:text-slate-400"
+                    }`}
+                  >
+                    {renderActiveGlow(isAccountTabActive)}
+                    <span
+                      style={{ transitionTimingFunction: "cubic-bezier(0.34, 1.45, 0.64, 1)" }}
+                      className={`relative z-10 transition-transform duration-300 ${
+                        isAccountTabActive ? "scale-150 -translate-y-0.5" : "scale-100"
+                      }`}
+                    >
+                      {navAvatarConfig ? (
+                        <span
+                          className={`block rounded-full overflow-hidden transition ${
+                            isAccountTabActive
+                              ? "ring-2 ring-[#6949FF] dark:ring-[#9D85FF]"
+                              : "ring-1 ring-black/10 dark:ring-white/15"
+                          }`}
+                        >
+                          <AvatarCharacter config={navAvatarConfig} size={22} />
+                        </span>
+                      ) : (
+                        <span
+                          className={`w-[22px] h-[22px] rounded-full bg-[#6949FF]/15 text-[#6949FF] dark:text-[#C4B5FF] text-[10px] font-black flex items-center justify-center ${
+                            isAccountTabActive ? "ring-2 ring-[#6949FF] dark:ring-[#9D85FF]" : ""
+                          }`}
+                        >
+                          {(authUser?.display_name || "P")[0].toUpperCase()}
+                        </span>
+                      )}
+                    </span>
+                    <span
+                      className={`relative z-10 overflow-hidden transition-all duration-250 ease-out ${
+                        isAccountTabActive
+                          ? "max-h-0 opacity-0 translate-y-1 mt-0"
+                          : "max-h-4 opacity-100 translate-y-0 mt-1"
+                      }`}
+                    >
+                      Akun
+                    </span>
+                  </button>
+                </>
+              );
+            })()}
           </div>
         </nav>
       )}

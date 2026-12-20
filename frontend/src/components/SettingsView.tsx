@@ -367,7 +367,7 @@ export function SettingsView({
               </div>
             </div>
 
-            {user && (
+            {(user&&!user?.is_guest) && (
               <div>
                 <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">
                   Username Unik

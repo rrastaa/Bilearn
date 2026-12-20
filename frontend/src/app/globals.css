@@ -253,3 +253,12 @@ body {
     padding: 0 !important;
   }
 }
+
+/* Prevent iOS Safari / WebView auto-zoom on input focus without disabling pinch-zoom */
+@media (max-width: 768px) {
+  input,
+  textarea,
+  select {
+    font-size: 16px !important;
+  }
+}
