@@ -20,13 +20,10 @@ router = APIRouter(prefix="/api/settings", tags=["settings"])
 
 
 async def load_app_settings(db: AsyncSession, user_id: str | None = None) -> AppSettings:
-    row = None
-    if user_id:
-        res = await db.execute(select(AppSettingsDB).where(AppSettingsDB.user_id == user_id).limit(1))
-        row = res.scalar_one_or_none()
-    if not row:
-        res = await db.execute(select(AppSettingsDB).where(AppSettingsDB.id == 1))
-        row = res.scalar_one_or_none()
+    if not user_id:
+        return AppSettings()
+    res = await db.execute(select(AppSettingsDB).where(AppSettingsDB.user_id == user_id).limit(1))
+    row = res.scalar_one_or_none()
     if not row:
         return AppSettings()
     try:
@@ -38,7 +35,7 @@ async def load_app_settings(db: AsyncSession, user_id: str | None = None) -> App
 
 @router.get("", response_model=AppSettings)
 async def get_settings(
-    user_id: str | None = Depends(get_current_user_id),
+    user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
     return await load_app_settings(db, user_id)
@@ -47,15 +44,11 @@ async def get_settings(
 @router.put("", response_model=AppSettings)
 async def update_settings(
     payload: AppSettings,
-    user_id: str | None = Depends(get_current_user_id),
+    user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
-    if user_id:
-        result = await db.execute(select(AppSettingsDB).where(AppSettingsDB.user_id == user_id).limit(1))
-        row = result.scalar_one_or_none()
-    else:
-        result = await db.execute(select(AppSettingsDB).where(AppSettingsDB.id == 1))
-        row = result.scalar_one_or_none()
+    result = await db.execute(select(AppSettingsDB).where(AppSettingsDB.user_id == user_id).limit(1))
+    row = result.scalar_one_or_none()
     serialized = payload.model_dump_json()
     if row:
         row.settings_json = serialized

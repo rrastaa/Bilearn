@@ -141,6 +141,8 @@ export interface DashboardStats {
   weak_quizzes: QuizSetSummary[];
 }
 
+export type TimerMode = "per_question" | "total";
+
 export interface AppSettings {
   display_name?: string;
   daily_goal_questions?: number;
@@ -151,6 +153,7 @@ export interface AppSettings {
   question_type: QuestionTypeMode;
   question_types?: QuestionTypeItem[];
   timer_seconds: number;
+  timer_mode?: TimerMode;
   speed_scoring: boolean;
   sfx_enabled: boolean;
   instant_explanation: boolean;
@@ -163,6 +166,7 @@ export interface AppSettings {
 
 export interface PlayConfig {
   timer_seconds: number;
+  timer_mode?: TimerMode;
   speed_scoring: boolean;
   sfx_enabled: boolean;
   instant_explanation: boolean;

@@ -2,7 +2,7 @@ import hashlib
 import hmac
 import os
 import secrets
-from fastapi import Depends, Request
+from fastapi import Depends, HTTPException, Request
 from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
@@ -62,12 +62,14 @@ async def resolve_user_from_request(
 async def get_current_user_id(
     request: Request,
     db: AsyncSession = Depends(get_db),
-) -> str | None:
+) -> str:
     user = await resolve_user_from_request(request, db)
-    if user:
-        return user.id
-    guest_hdr = request.headers.get("X-Guest-Id", "").strip()
-    return guest_hdr or None
+    if not user:
+        raise HTTPException(
+            status_code=401,
+            detail="Sesi tidak valid atau belum login. Silakan masuk terlebih dahulu.",
+        )
+    return user.id
 
 
 async def claim_legacy_and_guest_data(
@@ -76,12 +78,17 @@ async def claim_legacy_and_guest_data(
     guest_id: str | None = None,
 ) -> None:
     """
-    Claims any legacy records (user_id IS NULL) on first authenticated login,
-    and migrates Guest records (if guest_id is provided) into the authenticated account.
+    Claims any legacy records (user_id IS NULL) on new registration,
+    and migrates Guest records (if a valid guest_id is provided) into the new account.
     """
+    valid_guest_id = (
+        guest_id.strip()
+        if guest_id and guest_id.strip().startswith("guest_") and guest_id.strip() != target_user_id
+        else None
+    )
     source_ids: list[str | None] = [None]
-    if guest_id and guest_id != target_user_id:
-        source_ids.append(guest_id)
+    if valid_guest_id:
+        source_ids.append(valid_guest_id)
 
     for model in (QuizSetDB, QuizAttemptDB, JourneyDB):
         for src in source_ids:
@@ -93,7 +100,7 @@ async def claim_legacy_and_guest_data(
         select(AppSettingsDB).where(AppSettingsDB.user_id == target_user_id)
     )
     if not existing_target.scalar_one_or_none():
-        for src in ([guest_id] if guest_id and guest_id != target_user_id else []) + [None]:
+        for src in ([valid_guest_id] if valid_guest_id else []) + [None]:
             cond = AppSettingsDB.user_id.is_(None) if src is None else (AppSettingsDB.user_id == src)
             res = await db.execute(select(AppSettingsDB).where(cond).limit(1))
             row = res.scalar_one_or_none()

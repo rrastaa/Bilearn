@@ -35,6 +35,7 @@ import {
   savePartialQuiz,
   streamGenerateQuiz,
 } from "@/lib/api";
+import { TimerSelector } from "./TimerSelector";
 import type {
   AppSettings,
   Difficulty,
@@ -47,6 +48,7 @@ import type {
   QuizSet,
   SourceMode,
   SourceSection,
+  TimerMode,
   VisualMode,
 } from "@/lib/types";
 
@@ -55,11 +57,11 @@ const QUESTION_TYPE_OPTIONS: {
   label: string;
   desc: string;
 }[] = [
-  { id: "mcq", label: "Pilihan Ganda", desc: "4 opsi A–D" },
-  { id: "true_false", label: "Benar / Salah", desc: "Cepat & tajam" },
-  { id: "short_answer", label: "Isian Singkat", desc: "1–4 kata/angka" },
-  { id: "essay", label: "Essay", desc: "Nilai AI + rubrik" },
-];
+    { id: "mcq", label: "Pilihan Ganda", desc: "4 opsi A–D" },
+    { id: "true_false", label: "Benar / Salah", desc: "Cepat & tajam" },
+    { id: "short_answer", label: "Isian Singkat", desc: "1–4 kata/angka" },
+    { id: "essay", label: "Essay", desc: "Nilai AI + rubrik" },
+  ];
 
 function resolveInitialTypes(s: AppSettings): QuestionTypeItem[] {
   if (s.question_types && s.question_types.length > 0) return s.question_types;
@@ -83,12 +85,14 @@ export interface BackgroundGenStatus {
 
 interface QuizGeneratorViewProps {
   settings: AppSettings;
+  isActive?: boolean;
   initialMode?: CreateMode;
   modeSignal?: number;
   presetTypes?: QuestionTypeItem[] | null;
+  onExitCreate?: () => void;
   onStatusChange?: (status: BackgroundGenStatus) => void;
-  onQuizGenerated: (quiz: QuizSet, timerSeconds: number) => void;
-  onJourneyCreated?: (journey: Journey) => void;
+  onQuizGenerated: (quiz: QuizSet, timerSeconds: number, timerMode?: TimerMode) => void;
+  onJourneyCreated?: (journey: Journey, timerSeconds?: number, timerMode?: TimerMode) => void;
 }
 
 const QUICK_CHIPS = [
@@ -105,9 +109,11 @@ type WizardStep = 1 | 2 | 3 | 4;
 
 export function QuizGeneratorView({
   settings,
+  isActive = true,
   initialMode = "quiz",
   modeSignal = 0,
   presetTypes,
+  onExitCreate,
   onStatusChange,
   onQuizGenerated,
   onJourneyCreated,
@@ -144,11 +150,13 @@ export function QuizGeneratorView({
   const [journeyStageCount, setJourneyStageCount] = useState<number>(8);
   const [creatingJourney, setCreatingJourney] = useState(false);
   const [timerSeconds, setTimerSeconds] = useState<number>(settings.timer_seconds);
+  const [timerMode, setTimerMode] = useState<TimerMode>(settings.timer_mode || "per_question");
   const [customInstructions, setCustomInstructions] = useState("");
 
   useEffect(() => {
     setTimerSeconds(settings.timer_seconds);
-  }, [settings.timer_seconds]);
+    setTimerMode(settings.timer_mode || "per_question");
+  }, [settings.timer_seconds, settings.timer_mode]);
 
   useEffect(() => {
     if (presetTypes && presetTypes.length > 0) {
@@ -188,6 +196,74 @@ export function QuizGeneratorView({
 
   const abortRef = useRef<AbortController | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const stepRef = useRef<WizardStep>(step);
+  const isActiveRef = useRef<boolean>(isActive);
+  const isBusyRef = useRef<boolean>(false);
+  const onExitCreateRef = useRef(onExitCreate);
+
+  stepRef.current = step;
+  isActiveRef.current = isActive;
+  isBusyRef.current = generating || planning || creatingJourney;
+  onExitCreateRef.current = onExitCreate;
+
+  const navigateStep = (nextStep: WizardStep) => {
+    const current = stepRef.current;
+    if (nextStep === current) return;
+    if (typeof window !== "undefined" && isActiveRef.current) {
+      if (nextStep > current) {
+        window.history.pushState({ bilearn: "create", step: nextStep }, "");
+        setStep(nextStep);
+        return;
+      }
+      if (
+        nextStep === current - 1 &&
+        window.history.state?.bilearn === "create" &&
+        window.history.state?.step === current
+      ) {
+        window.history.back();
+        return;
+      }
+      window.history.replaceState({ bilearn: "create", step: nextStep }, "");
+    }
+    setStep(nextStep);
+  };
+
+  // Seed browser history when entering the Create tab so swipe-back steps backward first
+  useEffect(() => {
+    if (!isActive || typeof window === "undefined") return;
+    if (
+      window.history.state?.bilearn !== "create" ||
+      window.history.state?.step !== stepRef.current
+    ) {
+      window.history.pushState({ bilearn: "create", step: stepRef.current }, "");
+    }
+  }, [isActive]);
+
+  // Handle browser back / left-edge swipe gesture across wizard steps
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const handlePopState = (event: PopStateEvent) => {
+      if (!isActiveRef.current) return;
+      if (isBusyRef.current) {
+        window.history.pushState({ bilearn: "create", step: stepRef.current }, "");
+        return;
+      }
+      if (stepRef.current > 1) {
+        const target =
+          event.state?.bilearn === "create" &&
+            typeof event.state.step === "number" &&
+            event.state.step >= 1 &&
+            event.state.step < stepRef.current
+            ? (event.state.step as WizardStep)
+            : ((stepRef.current - 1) as WizardStep);
+        setStep(target);
+      } else {
+        onExitCreateRef.current?.();
+      }
+    };
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
 
   // Sync auto-selected mode when user navigates to Create from Journey vs Quiz
   useEffect(() => {
@@ -195,6 +271,9 @@ export function QuizGeneratorView({
     setCreateMode(initialMode);
     if (modeSignal > 0) {
       setStep(1);
+      if (typeof window !== "undefined" && isActiveRef.current) {
+        window.history.replaceState({ bilearn: "create", step: 1 }, "");
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [initialMode, modeSignal]);
@@ -333,7 +412,7 @@ export function QuizGeneratorView({
       setJourneyVerifyOpen(true);
       return;
     }
-    setStep(3);
+    navigateStep(3);
   };
 
   const handleCreateJourney = async () => {
@@ -341,10 +420,10 @@ export function QuizGeneratorView({
     const source = getEffectiveSourceText();
     if (!source) {
       setError("Materi masih kosong.");
-      setStep(2);
+      navigateStep(2);
       return;
     }
-    setStep(4);
+    navigateStep(4);
     setCreatingJourney(true);
     try {
       const journey = await createJourney({
@@ -364,7 +443,7 @@ export function QuizGeneratorView({
         pdf_images: pdfImages,
       });
       setStep(1);
-      onJourneyCreated?.(journey);
+      onJourneyCreated?.(journey, timerSeconds, timerMode);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Gagal membuat Peta Journey.");
     } finally {
@@ -378,13 +457,13 @@ export function QuizGeneratorView({
     const source = getEffectiveSourceText();
     if (!source) {
       setError("Materi masih kosong.");
-      setStep(2);
+      navigateStep(2);
       return;
     }
 
     setLastAction("blueprint");
     if (!isRetry) setRetryAttempt(0);
-    setStep(4);
+    navigateStep(4);
     setPlanning(true);
     try {
       const bp = await planBlueprint({
@@ -450,7 +529,7 @@ export function QuizGeneratorView({
     const source = getEffectiveSourceText();
     if (!source) {
       setError("Masukkan teks materi atau upload dokumen terlebih dahulu.");
-      setStep(2);
+      navigateStep(2);
       return;
     }
     if (useBlueprint) {
@@ -465,7 +544,7 @@ export function QuizGeneratorView({
 
     setLastAction("generate");
     if (!isResume) setRetryAttempt(0);
-    setStep(4);
+    navigateStep(4);
     const controller = new AbortController();
     abortRef.current = controller;
     setGenerating(true);
@@ -484,8 +563,8 @@ export function QuizGeneratorView({
 
     const totalTarget = useBlueprint
       ? useBlueprint.topics
-          .filter((t) => t.enabled)
-          .reduce((s, t) => s + t.question_count, 0)
+        .filter((t) => t.enabled)
+        .reduce((s, t) => s + t.question_count, 0)
       : questionCount;
 
     setProgress({
@@ -536,10 +615,10 @@ export function QuizGeneratorView({
             setProgress((prev) =>
               prev
                 ? {
-                    ...prev,
-                    generated_so_far: data.generated_so_far,
-                    target_total: data.target_total,
-                  }
+                  ...prev,
+                  generated_so_far: data.generated_so_far,
+                  target_total: data.target_total,
+                }
                 : null
             );
           },
@@ -551,7 +630,7 @@ export function QuizGeneratorView({
             setResumeContext(null);
             setAutoRetry(false);
             setRetryCountdown(null);
-            onQuizGenerated(quiz, timerSeconds);
+            onQuizGenerated(quiz, timerSeconds, timerMode);
           },
           onError: (err) => {
             setGenerating(false);
@@ -631,7 +710,7 @@ export function QuizGeneratorView({
       setPartialQuestions([]);
       setResumeContext(null);
       setError(null);
-      onQuizGenerated(saved, timerSeconds);
+      onQuizGenerated(saved, timerSeconds, timerMode);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Gagal menyimpan soal parsial.");
     } finally {
@@ -682,29 +761,26 @@ export function QuizGeneratorView({
                 key={s.num}
                 type="button"
                 disabled={!canJump}
-                onClick={() => canJump && setStep(s.num)}
-                className={`flex items-center gap-1.5 text-[11px] sm:text-xs font-extrabold transition ${
-                  canJump ? "cursor-pointer" : "cursor-default"
-                } ${
-                  isCurrent
+                onClick={() => canJump && navigateStep(s.num)}
+                className={`flex items-center gap-1.5 text-[11px] sm:text-xs font-extrabold transition ${canJump ? "cursor-pointer" : "cursor-default"
+                  } ${isCurrent
                     ? createMode === "journey"
                       ? "text-amber-600 dark:text-amber-400"
                       : "text-[#6949FF] dark:text-[#B9ABFF]"
                     : isDone
-                    ? "text-emerald-600 dark:text-emerald-400"
-                    : "text-slate-400"
-                }`}
+                      ? "text-emerald-600 dark:text-emerald-400"
+                      : "text-slate-400"
+                  }`}
               >
                 <span
-                  className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-black shrink-0 ${
-                    isCurrent
+                  className={`w-6 h-6 rounded-full flex items-center justify-center text-[11px] font-black shrink-0 ${isCurrent
                       ? createMode === "journey"
                         ? "bg-amber-500 text-slate-950 shadow-sm shadow-amber-500/40"
                         : "bg-[#6949FF] text-white shadow-sm shadow-[#6949FF]/40"
                       : isDone
-                      ? "bg-emerald-500 text-white"
-                      : "bg-slate-200 dark:bg-[#2B2944] text-slate-500 dark:text-slate-400"
-                  }`}
+                        ? "bg-emerald-500 text-white"
+                        : "bg-slate-200 dark:bg-[#2B2944] text-slate-500 dark:text-slate-400"
+                    }`}
                 >
                   {isDone ? "✓" : s.num}
                 </span>
@@ -715,11 +791,10 @@ export function QuizGeneratorView({
         </div>
         <div className="w-full h-2 rounded-full bg-slate-200 dark:bg-[#2B2944] overflow-hidden">
           <div
-            className={`h-full rounded-full transition-all duration-300 ${
-              createMode === "journey"
+            className={`h-full rounded-full transition-all duration-300 ${createMode === "journey"
                 ? "bg-gradient-to-r from-amber-500 to-orange-400"
                 : "bg-gradient-to-r from-[#6949FF] to-[#A48BFF]"
-            }`}
+              }`}
             style={{ width: `${(step / 4) * 100}%` }}
           />
         </div>
@@ -756,7 +831,7 @@ export function QuizGeneratorView({
                         {Math.max(
                           1,
                           (resumeContext?.targetTotal ?? questionCount) -
-                            partialQuestions.length
+                          partialQuestions.length
                         )}{" "}
                         Soal)
                       </span>
@@ -784,11 +859,10 @@ export function QuizGeneratorView({
                       setRetryCountdown(5);
                     }
                   }}
-                  className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-extrabold transition cursor-pointer ${
-                    autoRetry
+                  className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-xs font-extrabold transition cursor-pointer ${autoRetry
                       ? "bg-rose-600 hover:bg-rose-500 text-white"
                       : "btn-pill-soft"
-                  }`}
+                    }`}
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${autoRetry ? "animate-spin" : ""}`} />
                   <span>
@@ -830,133 +904,198 @@ export function QuizGeneratorView({
             </p>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
-            {/* Mode Kuis (Solid Fill Card) */}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            {/* Mode Kuis (Playful Tactile Gradient Card) */}
             <button
               type="button"
               onClick={() => setCreateMode("quiz")}
-              className={`relative rounded-3xl p-5 text-left transition-all duration-200 cursor-pointer flex flex-col justify-between gap-4 ${
-                createMode === "quiz"
-                  ? "bg-[#6949FF] text-white shadow-[0_12px_28px_rgba(105,73,255,0.34)] -translate-y-0.5"
-                  : "bg-[#EFEFF8] dark:bg-[#232138] text-slate-900 dark:text-white hover:bg-[#E7E6F5] dark:hover:bg-[#2A2845]"
-              }`}
+              className={`group relative overflow-hidden rounded-3xl p-5 text-left transition-all duration-300 cursor-pointer flex flex-col justify-between gap-4 ${createMode === "quiz"
+                  ? "bg-gradient-to-br from-[#6949FF] via-[#7C3AED] to-[#EC4899] text-white shadow-[0_14px_32px_-4px_rgba(105,73,255,0.48)] ring-2 ring-[#C4B5FD]/80 dark:ring-[#A78BFA]/70 -translate-y-1"
+                  : "bg-gradient-to-br from-[#F3EFFF] via-[#EDE9FE] to-[#FCE7F3] dark:from-[#261E4D] dark:via-[#2E2157] dark:to-[#3D1E47] border border-[#6949FF]/25 dark:border-[#9D85FF]/30 text-slate-900 dark:text-white shadow-[0_6px_18px_rgba(105,73,255,0.10)] hover:-translate-y-0.5 hover:shadow-[0_10px_24px_rgba(105,73,255,0.18)] hover:border-[#6949FF]/45"
+                }`}
             >
-              <div className="flex items-start justify-between gap-2">
-                <div
-                  className={`w-12 h-12 rounded-2xl flex items-center justify-center transition ${
-                    createMode === "quiz"
-                      ? "bg-white/20 text-white"
-                      : "bg-[#6949FF]/15 text-[#6949FF] dark:text-[#9D85FF]"
+              {/* Decorative Ornaments */}
+              <div
+                aria-hidden="true"
+                className={`pointer-events-none select-none absolute -top-10 -right-10 w-36 h-36 rounded-full blur-2xl transition-opacity ${createMode === "quiz"
+                    ? "bg-pink-300/35 opacity-100"
+                    : "bg-[#8B5CF6]/20 dark:bg-[#A78BFA]/20 opacity-90"
                   }`}
+              />
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 120 120"
+                className={`pointer-events-none select-none absolute -bottom-3 -right-3 w-28 h-28 transition-transform duration-300 group-hover:scale-105 ${createMode === "quiz"
+                    ? "text-white/15"
+                    : "text-[#6949FF]/15 dark:text-[#C4B5FF]/15"
+                  }`}
+                fill="none"
+              >
+                <rect
+                  x="44"
+                  y="36"
+                  width="54"
+                  height="64"
+                  rx="12"
+                  transform="rotate(10 44 36)"
+                  stroke="currentColor"
+                  strokeWidth="4"
+                />
+                <rect
+                  x="30"
+                  y="46"
+                  width="52"
+                  height="60"
+                  rx="12"
+                  transform="rotate(-8 30 46)"
+                  fill="currentColor"
+                  fillOpacity="0.35"
+                />
+                <path
+                  d="M28 24L31 32L39 35L31 38L28 46L25 38L17 35L25 32L28 24Z"
+                  fill="currentColor"
+                />
+                <circle cx="96" cy="24" r="5" fill="currentColor" />
+              </svg>
+
+              <div className="relative z-10 flex items-start justify-between gap-2">
+                <div
+                  className={`w-12 h-12 rounded-2xl flex items-center justify-center transition-transform duration-300 group-hover:scale-105 ${createMode === "quiz"
+                      ? "bg-white/20 text-white backdrop-blur-sm ring-1 ring-white/30 shadow-inner"
+                      : "bg-gradient-to-br from-[#6949FF] to-[#9333EA] text-white shadow-[0_4px_12px_rgba(105,73,255,0.3)]"
+                    }`}
                 >
                   <BookOpen className="w-6 h-6" />
                 </div>
                 <span
-                  className={`w-6 h-6 rounded-full flex items-center justify-center transition ${
-                    createMode === "quiz"
-                      ? "bg-white text-[#6949FF]"
-                      : "bg-slate-300/60 dark:bg-white/10"
-                  }`}
+                  className={`w-6 h-6 rounded-full flex items-center justify-center transition ${createMode === "quiz"
+                      ? "bg-white text-[#6949FF] shadow-md scale-105"
+                      : "border-2 border-[#6949FF]/35 dark:border-[#C4B5FF]/35 bg-white/70 dark:bg-white/10"
+                    }`}
                 >
                   {createMode === "quiz" && <CheckCircle2 className="w-4 h-4" />}
                 </span>
               </div>
-              <div className="space-y-1.5">
+              <div className="relative z-10 space-y-1.5">
                 <div className="text-base font-black">
                   Mode Kuis
                 </div>
                 <p
-                  className={`text-xs leading-relaxed ${
-                    createMode === "quiz"
-                      ? "text-white/85"
+                  className={`text-xs leading-relaxed ${createMode === "quiz"
+                      ? "text-white/90"
                       : "text-slate-600 dark:text-slate-300"
-                  }`}
+                    }`}
                 >
                   Langsung buat 1 set kuis siap main (jumlah soal bebas atau 100% materi) lengkap dengan Study Sheet &amp; Flashcard.
                 </p>
               </div>
-              <div className="flex flex-wrap gap-1.5">
+              <div className="relative z-10 flex flex-wrap gap-1.5">
                 <span
-                  className={`text-[10px] font-extrabold px-2.5 py-1 rounded-full ${
-                    createMode === "quiz"
-                      ? "bg-white/20 text-white"
-                      : "bg-[#6949FF]/12 text-[#6949FF] dark:text-[#C4B5FF]"
-                  }`}
+                  className={`text-[10px] font-extrabold px-2.5 py-1 rounded-full ${createMode === "quiz"
+                      ? "bg-white/22 text-white"
+                      : "bg-[#6949FF]/15 dark:bg-[#8B5CF6]/25 text-[#5B3DF5] dark:text-[#DDD6FE]"
+                    }`}
                 >
                   Cepat &amp; Langsung
                 </span>
                 <span
-                  className={`text-[10px] font-extrabold px-2.5 py-1 rounded-full ${
-                    createMode === "quiz"
+                  className={`text-[10px] font-extrabold px-2.5 py-1 rounded-full ${createMode === "quiz"
                       ? "bg-white/15 text-white/95"
-                      : "bg-white/80 dark:bg-[#19182B] text-slate-600 dark:text-slate-300"
-                  }`}
+                      : "bg-[#EC4899]/12 dark:bg-[#EC4899]/20 text-[#BE185D] dark:text-[#FBCFE8]"
+                    }`}
                 >
                   100% Materi
                 </span>
               </div>
             </button>
 
-            {/* Mode Journey (Solid Fill Card) */}
+            {/* Mode Journey (Playful Tactile Gradient Card) */}
             <button
               type="button"
               onClick={() => setCreateMode("journey")}
-              className={`relative rounded-3xl p-5 text-left transition-all duration-200 cursor-pointer flex flex-col justify-between gap-4 ${
-                createMode === "journey"
-                  ? "bg-[#F59E0B] text-slate-950 shadow-[0_12px_28px_rgba(245,158,11,0.32)] -translate-y-0.5"
-                  : "bg-[#EFEFF8] dark:bg-[#232138] text-slate-900 dark:text-white hover:bg-[#E7E6F5] dark:hover:bg-[#2A2845]"
-              }`}
+              className={`group relative overflow-hidden rounded-3xl p-5 text-left transition-all duration-300 cursor-pointer flex flex-col justify-between gap-4 ${createMode === "journey"
+                  ? "bg-gradient-to-br from-[#FCD34D] via-[#F59E0B] to-[#FB923C] text-slate-950 shadow-[0_14px_32px_-4px_rgba(245,158,11,0.48)] ring-2 ring-[#FDE68A] dark:ring-[#FBBF24]/80 -translate-y-1"
+                  : "bg-gradient-to-br from-[#FFFBEB] via-[#FEF3C7] to-[#FFEDD5] dark:from-[#3B2612] dark:via-[#422813] dark:to-[#4A1F24] border border-amber-500/30 dark:border-amber-400/30 text-slate-900 dark:text-white shadow-[0_6px_18px_rgba(245,158,11,0.12)] hover:-translate-y-0.5 hover:shadow-[0_10px_24px_rgba(245,158,11,0.2)] hover:border-amber-500/50"
+                }`}
             >
-              <div className="flex items-start justify-between gap-2">
-                <div
-                  className={`w-12 h-12 rounded-2xl flex items-center justify-center transition ${
-                    createMode === "journey"
-                      ? "bg-slate-950/15 text-slate-950"
-                      : "bg-amber-500/15 text-amber-600 dark:text-amber-400"
+              {/* Decorative Ornaments */}
+              <div
+                aria-hidden="true"
+                className={`pointer-events-none select-none absolute -top-10 -right-10 w-36 h-36 rounded-full blur-2xl transition-opacity ${createMode === "journey"
+                    ? "bg-yellow-100/50 opacity-100"
+                    : "bg-amber-400/25 dark:bg-amber-500/20 opacity-90"
                   }`}
+              />
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 120 120"
+                className={`pointer-events-none select-none absolute -bottom-2 -right-2 w-28 h-28 transition-transform duration-300 group-hover:scale-105 ${createMode === "journey"
+                    ? "text-slate-950/15"
+                    : "text-amber-500/20 dark:text-amber-400/15"
+                  }`}
+                fill="none"
+              >
+                <path
+                  d="M18 96C34 72 52 84 68 60C82 40 94 46 104 22"
+                  stroke="currentColor"
+                  strokeWidth="5"
+                  strokeLinecap="round"
+                  strokeDasharray="8 8"
+                />
+                <circle cx="24" cy="90" r="6" fill="currentColor" />
+                <circle cx="66" cy="62" r="7" fill="currentColor" />
+                <path
+                  d="M100 14L103 21L110 24L103 27L100 34L97 27L90 24L97 21L100 14Z"
+                  fill="currentColor"
+                />
+                <circle cx="44" cy="30" r="4" fill="currentColor" />
+              </svg>
+
+              <div className="relative z-10 flex items-start justify-between gap-2">
+                <div
+                  className={`w-12 h-12 rounded-2xl flex items-center justify-center transition-transform duration-300 group-hover:scale-105 ${createMode === "journey"
+                      ? "bg-slate-950/15 text-slate-950 backdrop-blur-sm ring-1 ring-slate-950/15 shadow-inner"
+                      : "bg-gradient-to-br from-[#F59E0B] to-[#EA580C] text-white shadow-[0_4px_12px_rgba(245,158,11,0.35)]"
+                    }`}
                 >
                   <Compass className="w-6 h-6" />
                 </div>
                 <span
-                  className={`w-6 h-6 rounded-full flex items-center justify-center transition ${
-                    createMode === "journey"
-                      ? "bg-slate-950 text-[#F59E0B]"
-                      : "bg-slate-300/60 dark:bg-white/10"
-                  }`}
+                  className={`w-6 h-6 rounded-full flex items-center justify-center transition ${createMode === "journey"
+                      ? "bg-slate-950 text-[#FBBF24] shadow-md scale-105"
+                      : "border-2 border-amber-500/40 dark:border-amber-400/40 bg-white/70 dark:bg-white/10"
+                    }`}
                 >
                   {createMode === "journey" && <CheckCircle2 className="w-4 h-4" />}
                 </span>
               </div>
-              <div className="space-y-1.5">
+              <div className="relative z-10 space-y-1.5">
                 <div className="text-base font-black">
                   Mode Journey
                 </div>
                 <p
-                  className={`text-xs leading-relaxed ${
-                    createMode === "journey"
-                      ? "text-slate-950/80 font-medium"
+                  className={`text-xs leading-relaxed ${createMode === "journey"
+                      ? "text-slate-950/85 font-medium"
                       : "text-slate-600 dark:text-slate-300"
-                  }`}
+                    }`}
                 >
                   Pecah materi besar jadi beberapa Stage berprogres ala Duolingo + Boss Stage akhir. Cocok untuk belajar bertahap!
                 </p>
               </div>
-              <div className="flex flex-wrap gap-1.5">
+              <div className="relative z-10 flex flex-wrap gap-1.5">
                 <span
-                  className={`text-[10px] font-extrabold px-2.5 py-1 rounded-full ${
-                    createMode === "journey"
+                  className={`text-[10px] font-extrabold px-2.5 py-1 rounded-full ${createMode === "journey"
                       ? "bg-slate-950/15 text-slate-950"
-                      : "bg-amber-500/15 text-amber-700 dark:text-amber-300"
-                  }`}
+                      : "bg-amber-500/18 dark:bg-amber-500/25 text-amber-800 dark:text-amber-200"
+                    }`}
                 >
                   Bertahap per Stage
                 </span>
                 <span
-                  className={`text-[10px] font-extrabold px-2.5 py-1 rounded-full ${
-                    createMode === "journey"
-                      ? "bg-slate-950/10 text-slate-950"
-                      : "bg-white/80 dark:bg-[#19182B] text-slate-600 dark:text-slate-300"
-                  }`}
+                  className={`text-[10px] font-extrabold px-2.5 py-1 rounded-full ${createMode === "journey"
+                      ? "bg-white/45 text-slate-950"
+                      : "bg-orange-500/15 dark:bg-rose-500/20 text-orange-800 dark:text-orange-200"
+                    }`}
                 >
                   Bintang &amp; Boss
                 </span>
@@ -967,10 +1106,9 @@ export function QuizGeneratorView({
           <div className="pt-1">
             <button
               type="button"
-              onClick={() => setStep(2)}
-              className={`w-full h-12 inline-flex items-center justify-center gap-2 text-sm font-extrabold cursor-pointer ${
-                createMode === "journey" ? "btn-pill-amber" : "btn-pill-primary"
-              }`}
+              onClick={() => navigateStep(2)}
+              className={`w-full h-12 inline-flex items-center justify-center gap-2 text-sm font-extrabold cursor-pointer ${createMode === "journey" ? "btn-pill-amber" : "btn-pill-primary"
+                }`}
             >
               <span>
                 Lanjut Input Materi ({createMode === "journey" ? "Mode Journey" : "Mode Kuis"})
@@ -985,19 +1123,21 @@ export function QuizGeneratorView({
       {step === 2 && (
         <div className="card-surface rounded-3xl p-5 sm:p-7 space-y-5">
           <div className="space-y-1">
-            <button
-              type="button"
-              onClick={() => setStep(1)}
-              className="inline-flex items-center gap-1 text-xs font-bold text-slate-500 hover:text-[#6949FF] transition cursor-pointer mb-1"
-            >
-              <ArrowLeft className="w-3.5 h-3.5" />
-              <span>
-                Ganti Mode ({createMode === "journey" ? "Mode Journey" : "Mode Kuis"})
-              </span>
-            </button>
-            <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#6949FF] dark:text-[#9D85FF]">
-              <FileText className="w-4 h-4" />
-              <span>Langkah 2 dari 3</span>
+            <div className="flex flex-row justify-between">
+              <button
+                type="button"
+                onClick={() => navigateStep(1)}
+                className="inline-flex items-center gap-1 text-xs font-bold text-slate-500 hover:text-[#6949FF] transition cursor-pointer mb-1"
+              >
+                <ArrowLeft className="w-3.5 h-3.5" />
+                <span>
+                  Kembali
+                </span>
+              </button>
+              <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#6949FF] dark:text-[#9D85FF]">
+                <FileText className="w-4 h-4" />
+                <span>Langkah 2 dari 3</span>
+              </div>
             </div>
             <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">
               {createMode === "journey"
@@ -1036,11 +1176,10 @@ export function QuizGeneratorView({
                 handleFilesSelected(e.dataTransfer.files);
               }
             }}
-            className={`border-2 border-dashed rounded-2xl p-6 text-center cursor-pointer transition ${
-              isDragging
+            className={`border-2 border-dashed rounded-2xl p-6 text-center cursor-pointer transition ${isDragging
                 ? "border-[#6949FF] bg-[#6949FF]/15 scale-[1.01]"
                 : "border-[#DAD8EE] dark:border-[#343154] hover:border-[#6949FF] bg-[#F8F9FE] dark:bg-[#141326]"
-            }`}
+              }`}
           >
             <input
               ref={fileInputRef}
@@ -1136,9 +1275,8 @@ export function QuizGeneratorView({
               type="button"
               disabled={parsing || charCount === 0}
               onClick={handleNextToStep3}
-              className={`w-full h-12 inline-flex items-center justify-center gap-2 text-sm font-extrabold disabled:opacity-45 cursor-pointer ${
-                createMode === "journey" ? "btn-pill-amber" : "btn-pill-primary"
-              }`}
+              className={`w-full h-12 inline-flex items-center justify-center gap-2 text-sm font-extrabold disabled:opacity-45 cursor-pointer ${createMode === "journey" ? "btn-pill-amber" : "btn-pill-primary"
+                }`}
             >
               <span>
                 {createMode === "journey"
@@ -1153,12 +1291,12 @@ export function QuizGeneratorView({
 
       {/* ==================== STEP 3: DETAIL KUIS / JOURNEY ==================== */}
       {step === 3 && (
-        <div className="card-surface rounded-3xl p-5 sm:p-7 space-y-6">
+        <div className="card-surface rounded-3xl p-5 sm:p-7 space-y-8">
           <div className="flex items-start justify-between gap-3">
             <div className="space-y-1">
               <button
                 type="button"
-                onClick={() => setStep(2)}
+                onClick={() => navigateStep(2)}
                 className="inline-flex items-center gap-1 text-xs font-bold text-slate-500 hover:text-[#6949FF] transition cursor-pointer mb-1"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
@@ -1188,11 +1326,10 @@ export function QuizGeneratorView({
                     key={opt.id}
                     type="button"
                     onClick={() => toggleQuestionType(opt.id)}
-                    className={`flex items-start gap-2.5 p-3.5 rounded-2xl border-2 text-left transition cursor-pointer ${
-                      checked
+                    className={`flex items-start gap-2.5 p-3.5 rounded-2xl border-2 text-left transition cursor-pointer ${checked
                         ? "border-[#6949FF] bg-[#6949FF]/10 text-slate-900 dark:text-white"
                         : "border-[#ECECF6] dark:border-[#2B2944] text-slate-600 dark:text-slate-400 hover:border-[#6949FF]/40"
-                    }`}
+                      }`}
                   >
                     {checked ? (
                       <CheckSquare className="w-4 h-4 text-[#6949FF] shrink-0 mt-0.5" />
@@ -1210,7 +1347,7 @@ export function QuizGeneratorView({
           </div>
 
           {/* 2. Jumlah Soal & 3. Timer */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 space-y-8">
             <div className="space-y-2">
               <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
                 {createMode === "journey"
@@ -1222,22 +1359,20 @@ export function QuizGeneratorView({
                 <div className="flex flex-col gap-2.5">
                   <div
                     onClick={() => setJourneyCountMode("manual")}
-                    className={`rounded-2xl border-2 p-3.5 space-y-2.5 transition cursor-pointer ${
-                      journeyCountMode === "manual"
+                    className={`rounded-2xl border-2 p-3.5 space-y-2.5 transition cursor-pointer ${journeyCountMode === "manual"
                         ? "border-amber-500 bg-amber-500/8"
                         : "border-[#ECECF6] dark:border-[#2B2944] bg-[#F8F9FE] dark:bg-[#141326] opacity-60 hover:opacity-85"
-                    }`}
+                      }`}
                   >
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-xs font-bold text-slate-600 dark:text-slate-300">
                         Atur Manual
                       </span>
                       <span
-                        className={`px-2.5 py-0.5 rounded-full text-xs font-black ${
-                          journeyCountMode === "manual"
+                        className={`px-2.5 py-0.5 rounded-full text-xs font-black ${journeyCountMode === "manual"
                             ? "bg-amber-500 text-slate-950"
                             : "bg-slate-200 dark:bg-[#2B2944] text-slate-600 dark:text-slate-300"
-                        }`}
+                          }`}
                       >
                         {journeyStageCount} Soal / Stage
                       </span>
@@ -1266,11 +1401,10 @@ export function QuizGeneratorView({
                     onClick={() =>
                       setJourneyCountMode((m) => (m === "auto" ? "manual" : "auto"))
                     }
-                    className={`w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-2xl text-xs font-extrabold border-2 transition cursor-pointer ${
-                      journeyCountMode === "auto"
+                    className={`w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-2xl text-xs font-extrabold border-2 transition cursor-pointer ${journeyCountMode === "auto"
                         ? "bg-amber-500 border-amber-500 text-slate-950 shadow-sm shadow-amber-500/30"
-                        : "border-amber-500/35 bg-amber-500/10 text-amber-600 dark:text-amber-300 hover:bg-amber-500/20"
-                    }`}
+                        : "border-[#ECECF6] dark:border-[#2B2944] bg-[#F8F9FE] dark:bg-[#141326] text-slate-500 dark:text-slate-400 opacity-50 hover:opacity-80"
+                      }`}
                   >
                     <Sparkles className="w-3.5 h-3.5" />
                     <span>Otomatis (AI)</span>
@@ -1286,19 +1420,17 @@ export function QuizGeneratorView({
                 <div className="flex flex-col gap-2.5">
                   <div
                     onClick={() => setCountMode("fixed")}
-                    className={`rounded-2xl border-2 p-3.5 space-y-2.5 transition cursor-pointer ${
-                      countMode === "fixed"
+                    className={`rounded-2xl border-2 p-3.5 space-y-2.5 transition cursor-pointer ${countMode === "fixed"
                         ? "border-[#6949FF] bg-[#6949FF]/8"
                         : "border-[#ECECF6] dark:border-[#2B2944] bg-[#F8F9FE] dark:bg-[#141326] opacity-60 hover:opacity-85"
-                    }`}
+                      }`}
                   >
                     <div className="flex items-center justify-center gap-2">
                       <span
-                        className={`px-2.5 py-0.5 rounded-full text-xs font-black ${
-                          countMode === "fixed"
+                        className={`px-2.5 py-0.5 rounded-full text-xs font-black ${countMode === "fixed"
                             ? "bg-[#6949FF] text-white"
                             : "bg-slate-200 dark:bg-[#2B2944] text-slate-600 dark:text-slate-300"
-                        }`}
+                          }`}
                       >
                         {questionCount} Soal
                       </span>
@@ -1327,11 +1459,10 @@ export function QuizGeneratorView({
                     onClick={() =>
                       setCountMode((m) => (m === "all_material" ? "fixed" : "all_material"))
                     }
-                    className={`w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-2xl text-xs font-extrabold border-2 transition cursor-pointer ${
-                      countMode === "all_material"
+                    className={`w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-2xl text-xs font-extrabold border-2 transition cursor-pointer ${countMode === "all_material"
                         ? "bg-[#6949FF] border-[#6949FF] text-white shadow-sm shadow-[#6949FF]/30"
-                        : "border-[#6949FF]/35 bg-[#6949FF]/10 text-[#6949FF] dark:text-[#C4B5FF] hover:bg-[#6949FF]/20"
-                    }`}
+                        : "border-[#ECECF6] dark:border-[#2B2944] bg-[#F8F9FE] dark:bg-[#141326] text-slate-500 dark:text-slate-400 opacity-50 hover:opacity-80"
+                      }`}
                   >
                     <Layers className="w-3.5 h-3.5" />
                     <span>100% Materi</span>
@@ -1353,21 +1484,17 @@ export function QuizGeneratorView({
             <div className="space-y-2">
               <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1">
                 <Clock className="w-3.5 h-3.5 text-[#6949FF]" />
-                <span>3. Waktu per Soal</span>
+                <span>3. Pengaturan Waktu</span>
               </label>
-              <select
-                value={timerSeconds}
-                onChange={(e) => setTimerSeconds(Number(e.target.value))}
-                className="w-full rounded-2xl border border-[#ECECF6] dark:border-[#2B2944] bg-[#F8F9FE] dark:bg-[#141326] px-3.5 py-2.5 text-xs font-bold"
-              >
-                <option value={0}>Tanpa Timer (Santai)</option>
-                <option value={15}>15 detik</option>
-                <option value={20}>20 detik</option>
-                <option value={30}>30 detik</option>
-                <option value={45}>45 detik</option>
-                <option value={60}>60 detik</option>
-                <option value={90}>90 detik</option>
-              </select>
+              <TimerSelector
+                timerSeconds={timerSeconds}
+                timerMode={timerMode}
+                totalLabel={createMode === "journey" ? "Total 1 Stage" : "Total 1 Kuis"}
+                onChange={(sec, mode) => {
+                  setTimerSeconds(sec);
+                  setTimerMode(mode);
+                }}
+              />
             </div>
           </div>
 
@@ -1380,11 +1507,10 @@ export function QuizGeneratorView({
               <button
                 type="button"
                 onClick={() => setSourceMode("strict")}
-                className={`p-3 rounded-2xl border-2 text-left transition cursor-pointer ${
-                  sourceMode === "strict"
+                className={`p-3 rounded-2xl border-2 text-left transition cursor-pointer ${sourceMode === "strict"
                     ? "border-[#6949FF] bg-[#6949FF]/10 text-slate-900 dark:text-white"
                     : "border-[#ECECF6] dark:border-[#2B2944] text-slate-600 dark:text-slate-400"
-                }`}
+                  }`}
               >
                 <div className="text-xs sm:text-sm font-extrabold">Khusus Materi</div>
                 <div className="text-[11px] opacity-75">100% dari sumber + kutipan asli</div>
@@ -1392,11 +1518,10 @@ export function QuizGeneratorView({
               <button
                 type="button"
                 onClick={() => setSourceMode("enriched")}
-                className={`p-3 rounded-2xl border-2 text-left transition cursor-pointer ${
-                  sourceMode === "enriched"
+                className={`p-3 rounded-2xl border-2 text-left transition cursor-pointer ${sourceMode === "enriched"
                     ? "border-[#6949FF] bg-[#6949FF]/10 text-slate-900 dark:text-white"
                     : "border-[#ECECF6] dark:border-[#2B2944] text-slate-600 dark:text-slate-400"
-                }`}
+                  }`}
               >
                 <div className="text-xs sm:text-sm font-extrabold">Materi + Pengayaan</div>
                 <div className="text-[11px] opacity-75">Boleh tambah studi kasus relevan</div>
@@ -1491,11 +1616,10 @@ export function QuizGeneratorView({
                           key={chip}
                           type="button"
                           onClick={() => toggleQuickChip(chip)}
-                          className={`text-[11px] font-bold px-2.5 py-1 rounded-full border transition cursor-pointer ${
-                            active
+                          className={`text-[11px] font-bold px-2.5 py-1 rounded-full border transition cursor-pointer ${active
                               ? "bg-[#6949FF] border-[#6949FF] text-white"
                               : "border-[#ECECF6] dark:border-[#2B2944] text-slate-600 dark:text-slate-300"
-                          }`}
+                            }`}
                         >
                           + {chip}
                         </button>
@@ -1605,7 +1729,7 @@ export function QuizGeneratorView({
                         8,
                         Math.round(
                           (progress.generated_so_far / Math.max(1, progress.target_total)) *
-                            100
+                          100
                         )
                       )
                     )}%`,
@@ -1647,11 +1771,10 @@ export function QuizGeneratorView({
                 {blueprint.topics.map((topic) => (
                   <div
                     key={topic.id}
-                    className={`rounded-2xl border p-4 transition ${
-                      topic.enabled
+                    className={`rounded-2xl border p-4 transition ${topic.enabled
                         ? "border-[#ECECF6] dark:border-[#2B2944] bg-[#F8F9FE] dark:bg-[#141326]"
                         : "border-transparent bg-slate-100/50 dark:bg-[#141326]/40 opacity-50"
-                    }`}
+                      }`}
                   >
                     <div className="flex flex-wrap items-center justify-between gap-3">
                       <button
@@ -1717,7 +1840,7 @@ export function QuizGeneratorView({
                   type="button"
                   onClick={() => {
                     setBlueprint(null);
-                    setStep(3);
+                    navigateStep(3);
                   }}
                   className="btn-pill-soft px-5 py-2.5 text-xs font-extrabold cursor-pointer"
                 >
@@ -1740,7 +1863,7 @@ export function QuizGeneratorView({
             <div className="flex justify-center">
               <button
                 type="button"
-                onClick={() => setStep(3)}
+                onClick={() => navigateStep(3)}
                 className="btn-pill-soft inline-flex items-center gap-1.5 px-5 py-2.5 text-xs font-extrabold cursor-pointer"
               >
                 <ArrowLeft className="w-4 h-4" />
@@ -1799,7 +1922,7 @@ export function QuizGeneratorView({
                 onClick={() => {
                   setCreateMode("journey");
                   setJourneyVerifyOpen(false);
-                  setStep(3);
+                  navigateStep(3);
                 }}
                 className="btn-pill-amber w-full h-11 inline-flex items-center justify-center gap-2 text-sm font-extrabold cursor-pointer"
               >
@@ -1810,7 +1933,7 @@ export function QuizGeneratorView({
                 type="button"
                 onClick={() => {
                   setJourneyVerifyOpen(false);
-                  setStep(3);
+                  navigateStep(3);
                 }}
                 className="btn-pill-soft w-full h-11 inline-flex items-center justify-center gap-2 text-xs font-extrabold cursor-pointer"
               >

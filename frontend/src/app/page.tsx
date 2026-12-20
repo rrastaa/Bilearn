@@ -59,6 +59,7 @@ import {
   type SavedPlaySession,
 } from "@/lib/playSession";
 import { sfx } from "@/lib/sfx";
+import { loadTimerPref, saveTimerPref } from "@/lib/timerPrefs";
 import type {
   AppSettings,
   AttemptAnswer,
@@ -71,6 +72,7 @@ import type {
   QuizQuestion,
   QuizSet,
   QuizSetSummary,
+  TimerMode,
 } from "@/lib/types";
 
 type ViewMode =
@@ -95,6 +97,7 @@ const DEFAULT_SETTINGS: AppSettings = {
   question_type: "mixed",
   question_types: ["mcq", "true_false"],
   timer_seconds: 30,
+  timer_mode: "per_question",
   speed_scoring: true,
   sfx_enabled: true,
   instant_explanation: true,
@@ -127,6 +130,18 @@ export default function HomePage() {
   const [generatorMode, setGeneratorMode] = useState<CreateMode>("quiz");
   const [generatorModeSignal, setGeneratorModeSignal] = useState(0);
   const [loadingLibrary, setLoadingLibrary] = useState(false);
+  const lastNonCreateViewRef = useRef<ViewMode>("dashboard");
+
+  useEffect(() => {
+    if (view !== "create") {
+      lastNonCreateViewRef.current = view;
+    }
+  }, [view]);
+
+  const resumeCreateView = () => {
+    setLibraryMenuOpen(false);
+    setView("create");
+  };
 
   const openCreateView = (
     explicitMode?: CreateMode,
@@ -152,7 +167,11 @@ export default function HomePage() {
     target: 0,
     hasError: false,
   });
-  const [readyQuiz, setReadyQuiz] = useState<{ quiz: QuizSet; timerSeconds: number } | null>(null);
+  const [readyQuiz, setReadyQuiz] = useState<{
+    quiz: QuizSet;
+    timerSeconds: number;
+    timerMode?: TimerMode;
+  } | null>(null);
   const viewRef = useRef<ViewMode>(view);
   const prevViewRef = useRef<ViewMode>(view);
   const viewHistoryRef = useRef<ViewMode[]>([]);
@@ -334,6 +353,7 @@ export default function HomePage() {
   const [savedSessions, setSavedSessions] = useState<Record<string, SavedPlaySession>>({});
   const [playConfig, setPlayConfig] = useState<PlayConfig>({
     timer_seconds: 30,
+    timer_mode: "per_question",
     speed_scoring: true,
     sfx_enabled: true,
     instant_explanation: true,
@@ -357,9 +377,39 @@ export default function HomePage() {
     applyTheme(!darkMode);
   };
 
-  const refreshLibrary = useCallback(async () => {
+  const resetWorkspaceState = useCallback(() => {
+    setQuizzes([]);
+    setJourneys([]);
+    setDashboardStats(null);
+    setActiveJourney(null);
+    setActiveJourneyStage(null);
+    setActiveQuiz(null);
+    setPlayQuestions([]);
+    setResumeSession(null);
+    setSavedSessions({});
+    setLastResult(null);
+    setReadyQuiz(null);
+    setBgGenStatus({
+      active: false,
+      label: "",
+      generated: 0,
+      target: 0,
+      hasError: false,
+    });
+    setSettings(DEFAULT_SETTINGS);
+    setPlayConfig({
+      timer_seconds: DEFAULT_SETTINGS.timer_seconds,
+      timer_mode: DEFAULT_SETTINGS.timer_mode,
+      speed_scoring: DEFAULT_SETTINGS.speed_scoring,
+      sfx_enabled: DEFAULT_SETTINGS.sfx_enabled,
+      instant_explanation: DEFAULT_SETTINGS.instant_explanation,
+    });
+  }, []);
+
+  const refreshLibrary = useCallback(async (uid?: string | null) => {
+    const resolvedUid = uid !== undefined ? uid : authUser?.id;
     setLoadingLibrary(true);
-    setSavedSessions(listSavedPlaySessions());
+    setSavedSessions(listSavedPlaySessions(resolvedUid));
     try {
       const [list, stats, jList] = await Promise.all([
         listQuizzes(),
@@ -374,21 +424,22 @@ export default function HomePage() {
     } finally {
       setLoadingLibrary(false);
     }
-  }, []);
+  }, [authUser?.id]);
 
-  const loadUserWorkspace = useCallback(async () => {
+  const loadUserWorkspace = useCallback(async (uid?: string | null) => {
     getSettings()
       .then((s) => {
         setSettings(s);
         setPlayConfig({
           timer_seconds: s.timer_seconds,
+          timer_mode: s.timer_mode || "per_question",
           speed_scoring: s.speed_scoring,
           sfx_enabled: s.sfx_enabled,
           instant_explanation: s.instant_explanation,
         });
       })
       .catch(() => {});
-    refreshLibrary();
+    refreshLibrary(uid);
   }, [refreshLibrary]);
 
   useEffect(() => {
@@ -402,7 +453,7 @@ export default function HomePage() {
       .then((u) => {
         setAuthUser(u);
         setAuthGateVisible(false);
-        loadUserWorkspace();
+        loadUserWorkspace(u.id);
       })
       .catch(() => {
         setAuthToken(null);
@@ -416,26 +467,27 @@ export default function HomePage() {
     customQuestions?: QuizQuestion[],
     customConfig?: PlayConfig
   ) => {
-    clearPlaySession(quiz.id);
-    setSavedSessions(listSavedPlaySessions());
+    clearPlaySession(quiz.id, authUser?.id);
+    setSavedSessions(listSavedPlaySessions(authUser?.id));
     const sourceQs = customQuestions || quiz.questions;
     const balanced = balanceQuestionsForPlay(sourceQs);
+    const savedQuizTimer = loadTimerPref("quiz", quiz.id, authUser?.id);
+    const resolvedConfig: PlayConfig = customConfig || {
+      timer_seconds: savedQuizTimer?.timer_seconds ?? settings.timer_seconds,
+      timer_mode: savedQuizTimer?.timer_mode ?? settings.timer_mode ?? "per_question",
+      speed_scoring: settings.speed_scoring,
+      sfx_enabled: settings.sfx_enabled,
+      instant_explanation: settings.instant_explanation,
+    };
     setActiveQuiz(quiz);
     setPlayQuestions(balanced);
     setResumeSession(null);
-    setPlayConfig(
-      customConfig || {
-        timer_seconds: settings.timer_seconds,
-        speed_scoring: settings.speed_scoring,
-        sfx_enabled: settings.sfx_enabled,
-        instant_explanation: settings.instant_explanation,
-      }
-    );
+    setPlayConfig(resolvedConfig);
     setView("arena");
   };
 
   const handleResumeQuiz = async (quizId: string) => {
-    const saved = loadPlaySession(quizId);
+    const saved = loadPlaySession(quizId, authUser?.id);
     const full = await getQuiz(quizId);
     if (!saved) {
       startArenaWithQuiz(full);
@@ -454,20 +506,36 @@ export default function HomePage() {
   };
 
   const handleOpenStudyFromLibrary = async (quizId: string) => {
-    setSavedSessions(listSavedPlaySessions());
+    setSavedSessions(listSavedPlaySessions(authUser?.id));
     const full = await getQuiz(quizId);
+    const savedQuizTimer = loadTimerPref("quiz", quizId, authUser?.id);
+    if (savedQuizTimer) {
+      setPlayConfig((prev) => ({
+        ...prev,
+        timer_seconds: savedQuizTimer.timer_seconds,
+        timer_mode: savedQuizTimer.timer_mode,
+      }));
+    }
     setActiveQuiz(full);
     setView("study");
   };
 
   const handleDeleteQuiz = async (quizId: string) => {
-    clearPlaySession(quizId);
+    clearPlaySession(quizId, authUser?.id);
     await deleteQuiz(quizId);
     refreshLibrary();
   };
 
   const handleOpenJourney = async (journeyId: string) => {
     const full = await getJourney(journeyId);
+    const savedJourneyTimer = loadTimerPref("journey", journeyId, authUser?.id);
+    if (savedJourneyTimer) {
+      setPlayConfig((prev) => ({
+        ...prev,
+        timer_seconds: savedJourneyTimer.timer_seconds,
+        timer_mode: savedJourneyTimer.timer_mode,
+      }));
+    }
     setActiveJourney(full);
     setView("journey");
   };
@@ -541,10 +609,11 @@ export default function HomePage() {
             : undefined
         }
         onAuthenticated={(u) => {
+          resetWorkspaceState();
           setAuthUser(u);
           setAuthGateVisible(false);
           setView("dashboard");
-          loadUserWorkspace();
+          loadUserWorkspace(u.id);
         }}
       />
     );
@@ -553,7 +622,7 @@ export default function HomePage() {
   return (
     <div className="min-h-screen flex flex-col">
       {/* Top Navigation */}
-      <header className=" sticky top-0 z-40 border-b border-[#ECECF6] dark:border-[#2B2944] bg-white/90 dark:bg-[#1B1A2E]/90 backdrop-blur-md no-print">
+      <header className="sticky top-0 z-50 border-b border-[#ECECF6] dark:border-[#2B2944] bg-white/90 dark:bg-[#1B1A2E]/90 backdrop-blur-md no-print">
         <div className="max-w-6xl mx-auto px-3 sm:px-4 h-14 sm:h-16 flex items-center justify-between gap-3">
           <button
             type="button"
@@ -592,7 +661,7 @@ export default function HomePage() {
 
               <button
                 type="button"
-                onClick={() => openCreateView()}
+                onClick={resumeCreateView}
                 className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-bold transition cursor-pointer ${
                   !libraryMenuOpen && view === "create"
                     ? "bg-[#6949FF] text-white shadow-sm shadow-[#6949FF]/30"
@@ -627,13 +696,13 @@ export default function HomePage() {
                 <div
                   role="menu"
                   aria-hidden={!libraryMenuOpen}
-                  className={`absolute left-0 top-12 w-56 z-40 transition-all duration-150 ease-out origin-top-left ${
+                  className={`absolute left-0 top-12 w-56 z-50 transition-all duration-150 ease-out origin-top-left ${
                     libraryMenuOpen
                       ? "opacity-100 translate-y-0 scale-100 pointer-events-auto"
                       : "opacity-0 -translate-y-1.5 scale-95 pointer-events-none"
                   }`}
                 >
-                  <div className="rounded-2xl border border-[#ECECF6] dark:border-[#2B2944] bg-white/95 dark:bg-[#1B1A2E]/95 backdrop-blur-md shadow-[0_14px_36px_rgba(18,17,33,0.24)] p-1.5 flex flex-col gap-1">
+                  <div className="z-60 rounded-2xl border border-[#ECECF6] dark:border-[#2B2944] bg-white/95 dark:bg-[#1B1A2E]/95 backdrop-blur-md shadow-[0_14px_36px_rgba(18,17,33,0.24)] p-1.5 flex flex-col gap-1">
                     <button
                       type="button"
                       role="menuitem"
@@ -770,28 +839,52 @@ export default function HomePage() {
         <div className={view === "create" ? "block" : "hidden"}>
           <QuizGeneratorView
             settings={settings}
+            isActive={view === "create"}
             initialMode={generatorMode}
             modeSignal={generatorModeSignal}
             presetTypes={generatorPresetTypes}
+            onExitCreate={() => setView(lastNonCreateViewRef.current)}
             onStatusChange={setBgGenStatus}
-            onJourneyCreated={(journey) => {
+            onJourneyCreated={(journey, timerSeconds, timerMode) => {
               refreshLibrary();
+              if (timerSeconds !== undefined) {
+                const pref = {
+                  timer_seconds: timerSeconds,
+                  timer_mode: timerMode || ("per_question" as const),
+                };
+                saveTimerPref("journey", journey.id, pref, authUser?.id);
+                setPlayConfig((prev) => ({
+                  ...prev,
+                  timer_seconds: pref.timer_seconds,
+                  timer_mode: pref.timer_mode,
+                }));
+              }
               setActiveJourney(journey);
               setView("journey");
             }}
-            onQuizGenerated={(quiz, timerSeconds) => {
+            onQuizGenerated={(quiz, timerSeconds, timerMode) => {
               setActiveJourneyStage(null);
               refreshLibrary();
+              saveTimerPref(
+                "quiz",
+                quiz.id,
+                {
+                  timer_seconds: timerSeconds,
+                  timer_mode: timerMode || "per_question",
+                },
+                authUser?.id
+              );
               if (viewRef.current === "create") {
                 setReadyQuiz(null);
                 startArenaWithQuiz(quiz, undefined, {
                   timer_seconds: timerSeconds,
+                  timer_mode: timerMode || "per_question",
                   speed_scoring: settings.speed_scoring,
                   sfx_enabled: settings.sfx_enabled,
                   instant_explanation: settings.instant_explanation,
                 });
               } else {
-                setReadyQuiz({ quiz, timerSeconds });
+                setReadyQuiz({ quiz, timerSeconds, timerMode });
               }
             }}
           />
@@ -827,7 +920,14 @@ export default function HomePage() {
             onStartStageQuiz={(quiz, journey, stage) => {
               setActiveJourney(journey);
               setActiveJourneyStage({ journeyId: journey.id, stageId: stage.id });
-              startArenaWithQuiz(quiz);
+              const savedJourneyTimer = loadTimerPref("journey", journey.id, authUser?.id);
+              startArenaWithQuiz(quiz, undefined, {
+                timer_seconds: savedJourneyTimer?.timer_seconds ?? settings.timer_seconds,
+                timer_mode: savedJourneyTimer?.timer_mode ?? settings.timer_mode ?? "per_question",
+                speed_scoring: settings.speed_scoring,
+                sfx_enabled: settings.sfx_enabled,
+                instant_explanation: settings.instant_explanation,
+              });
             }}
             onOpenStageStudySheet={handleOpenStudyFromLibrary}
           />
@@ -853,6 +953,7 @@ export default function HomePage() {
               setSettings(next);
               setPlayConfig({
                 timer_seconds: next.timer_seconds,
+                timer_mode: next.timer_mode || "per_question",
                 speed_scoring: next.speed_scoring,
                 sfx_enabled: next.sfx_enabled,
                 instant_explanation: next.instant_explanation,
@@ -862,11 +963,7 @@ export default function HomePage() {
             onLogout={async () => {
               await logoutAccount();
               setAuthUser(null);
-              setQuizzes([]);
-              setJourneys([]);
-              setDashboardStats(null);
-              setActiveJourney(null);
-              setActiveJourneyStage(null);
+              resetWorkspaceState();
               setView("dashboard");
               setAuthGateVisible(true);
             }}
@@ -883,6 +980,7 @@ export default function HomePage() {
               setSettings(next);
               setPlayConfig({
                 timer_seconds: next.timer_seconds,
+                timer_mode: next.timer_mode || "per_question",
                 speed_scoring: next.speed_scoring,
                 sfx_enabled: next.sfx_enabled,
                 instant_explanation: next.instant_explanation,
@@ -894,14 +992,20 @@ export default function HomePage() {
         {view === "arena" && activeQuiz && (
           <QuizArenaView
             key={`${activeQuiz.id}-${resumeSession ? `resume-${resumeSession.currentIdx}` : "new"}`}
+            userId={authUser?.id}
             quizId={activeQuiz.id}
             quizTitle={activeQuiz.title}
             questions={playQuestions}
             playConfig={playConfig}
             initialSession={resumeSession}
+            isJourneyMode={Boolean(activeJourneyStage)}
             onExit={() => {
-              setSavedSessions(listSavedPlaySessions());
-              setView("study");
+              setSavedSessions(listSavedPlaySessions(authUser?.id));
+              if (activeJourneyStage && activeJourney) {
+                setView("journey");
+              } else {
+                setView("study");
+              }
             }}
             onFinish={handleFinishArena}
           />
@@ -932,7 +1036,18 @@ export default function HomePage() {
             quiz={activeQuiz}
             defaultPlayConfig={playConfig}
             savedSession={savedSessions[activeQuiz.id] || null}
-            onPlay={(cfg) => startArenaWithQuiz(activeQuiz, undefined, cfg)}
+            onPlay={(cfg) => {
+              saveTimerPref(
+                "quiz",
+                activeQuiz.id,
+                {
+                  timer_seconds: cfg.timer_seconds,
+                  timer_mode: cfg.timer_mode || "per_question",
+                },
+                authUser?.id
+              );
+              startArenaWithQuiz(activeQuiz, undefined, cfg);
+            }}
             onResume={() => handleResumeQuiz(activeQuiz.id)}
             onBack={() => {
               refreshLibrary();
@@ -966,6 +1081,7 @@ export default function HomePage() {
                     setReadyQuiz(null);
                     startArenaWithQuiz(target.quiz, undefined, {
                       timer_seconds: target.timerSeconds,
+                      timer_mode: target.timerMode || "per_question",
                       speed_scoring: settings.speed_scoring,
                       sfx_enabled: settings.sfx_enabled,
                       instant_explanation: settings.instant_explanation,
@@ -1012,7 +1128,7 @@ export default function HomePage() {
           <div
             aria-hidden={!libraryMenuOpen}
             onClick={() => setLibraryMenuOpen(false)}
-            className={`md:hidden fixed inset-0 z-30 bg-black/30 backdrop-blur-[1px] transition-opacity duration-200 ${
+            className={`md:hidden fixed inset-0 z-40 bg-black/30 backdrop-blur-[1px] transition-opacity duration-200 ${
               libraryMenuOpen
                 ? "opacity-100 pointer-events-auto"
                 : "opacity-0 pointer-events-none"
@@ -1023,7 +1139,7 @@ export default function HomePage() {
             style={{
               transformOrigin: "calc(100% - (30vw - 12px)) 100%",
             }}
-            className={`md:hidden fixed right-3 bottom-[76px] z-40 transition-all duration-250 ease-out no-print ${
+            className={`md:hidden fixed right-3 bottom-[76px] z-50 transition-all duration-250 ease-out no-print ${
               libraryMenuOpen
                 ? "opacity-100 translate-y-0 scale-100 pointer-events-auto"
                 : "opacity-0 translate-y-5 scale-75 pointer-events-none"
@@ -1122,7 +1238,7 @@ export default function HomePage() {
               <button
                 type="button"
                 data-no-sfx
-                onClick={() => openCreateView()}
+                onClick={resumeCreateView}
                 aria-label="Buat Baru"
                 className={`-mt-6 w-14 h-14 rounded-full bg-[#6949FF] hover:bg-[#775AFF] text-white flex items-center justify-center shadow-[0_6px_18px_rgba(105,73,255,0.5)] border-4 border-[#F8F9FE] dark:border-[#121121] active:scale-95 transition cursor-pointer ${
                   !libraryMenuOpen && view === "create" ? "ring-2 ring-[#9D85FF]" : ""

@@ -17,6 +17,7 @@ import {
 } from "lucide-react";
 import { MathText } from "./MathText";
 import { hasQuestionVisual, QuestionVisual } from "./QuestionVisual";
+import { TimerSelector } from "./TimerSelector";
 import { exportQuizMarkdown } from "@/lib/exportUtils";
 import type { SavedPlaySession } from "@/lib/playSession";
 import { getQuizCover } from "@/lib/quizCover";
@@ -197,25 +198,21 @@ export function StudySheetView({
             <div className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
               Pengaturan Sesi Main
             </div>
-            <div className="flex flex-wrap items-center gap-4 text-xs">
-              <label className="flex items-center gap-2 font-semibold text-slate-700 dark:text-slate-300">
-                <span>Timer:</span>
-                <select
-                  value={playConfig.timer_seconds}
-                  onChange={(e) =>
-                    setPlayConfig({ ...playConfig, timer_seconds: Number(e.target.value) })
-                  }
-                  className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5"
-                >
-                  <option value={0}>Tanpa Timer</option>
-                  <option value={15}>15 detik</option>
-                  <option value={20}>20 detik</option>
-                  <option value={30}>30 detik</option>
-                  <option value={45}>45 detik</option>
-                  <option value={60}>60 detik</option>
-                  <option value={90}>90 detik</option>
-                </select>
-              </label>
+            <div className="space-y-3 text-xs">
+              <TimerSelector
+                compact
+                timerSeconds={playConfig.timer_seconds}
+                timerMode={playConfig.timer_mode || "per_question"}
+                onChange={(sec, mode) =>
+                  setPlayConfig({
+                    ...playConfig,
+                    timer_seconds: sec,
+                    timer_mode: mode,
+                  })
+                }
+              />
+
+              <div className="flex flex-wrap items-center gap-4">
 
               <label className="inline-flex items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-300 cursor-pointer">
                 <input
@@ -249,6 +246,7 @@ export function StudySheetView({
                 />
                 <span>Pembahasan Instan</span>
               </label>
+              </div>
             </div>
           </div>
         )}

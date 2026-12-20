@@ -90,21 +90,25 @@ def _journey_to_summary(j: JourneyDB) -> JourneySummary:
 
 @router.get("", response_model=list[JourneySummary])
 async def list_journeys(
-    user_id: str | None = Depends(get_current_user_id),
+    user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
-    stmt = select(JourneyDB).options(selectinload(JourneyDB.stages))
-    if user_id:
-        stmt = stmt.where(JourneyDB.user_id == user_id)
-    else:
-        stmt = stmt.where(JourneyDB.user_id.is_(None))
+    stmt = (
+        select(JourneyDB)
+        .options(selectinload(JourneyDB.stages))
+        .where(JourneyDB.user_id == user_id)
+    )
     res = await db.execute(stmt.order_by(desc(JourneyDB.updated_at)))
     rows = res.scalars().all()
     return [_journey_to_summary(j) for j in rows]
 
 
 @router.get("/{journey_id}", response_model=Journey)
-async def get_journey(journey_id: str, db: AsyncSession = Depends(get_db)):
+async def get_journey(
+    journey_id: str,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
     res = await db.execute(
         select(JourneyDB)
         .options(selectinload(JourneyDB.stages))
@@ -113,14 +117,22 @@ async def get_journey(journey_id: str, db: AsyncSession = Depends(get_db)):
     row = res.scalar_one_or_none()
     if not row:
         raise HTTPException(status_code=404, detail="Journey tidak ditemukan.")
+    if row.user_id != user_id:
+        raise HTTPException(status_code=403, detail="Anda tidak memiliki akses ke journey ini.")
     return _journey_to_schema(row)
 
 
 @router.delete("/{journey_id}")
-async def delete_journey(journey_id: str, db: AsyncSession = Depends(get_db)):
+async def delete_journey(
+    journey_id: str,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
     row = await db.get(JourneyDB, journey_id)
     if not row:
         raise HTTPException(status_code=404, detail="Journey tidak ditemukan.")
+    if row.user_id != user_id:
+        raise HTTPException(status_code=403, detail="Anda tidak memiliki akses ke journey ini.")
     await db.delete(row)
     await db.commit()
     return {"deleted": True, "id": journey_id}
@@ -129,7 +141,7 @@ async def delete_journey(journey_id: str, db: AsyncSession = Depends(get_db)):
 @router.post("", response_model=Journey)
 async def create_journey(
     req: CreateJourneyRequest,
-    user_id: str | None = Depends(get_current_user_id),
+    user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
     if not req.source_text.strip():
@@ -194,7 +206,7 @@ async def create_journey(
 async def start_journey_stage(
     journey_id: str,
     stage_id: str,
-    user_id: str | None = Depends(get_current_user_id),
+    user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
     res = await db.execute(
@@ -205,6 +217,8 @@ async def start_journey_stage(
     journey = res.scalar_one_or_none()
     if not journey:
         raise HTTPException(status_code=404, detail="Journey tidak ditemukan.")
+    if journey.user_id != user_id:
+        raise HTTPException(status_code=403, detail="Anda tidak memiliki akses ke journey ini.")
 
     stage = next((s for s in journey.stages if s.id == stage_id), None)
     if not stage:
@@ -219,7 +233,7 @@ async def start_journey_stage(
                 await db.commit()
             return _row_to_quiz_set(existing_quiz)
 
-    settings = await load_app_settings(db)
+    settings = await load_app_settings(db, user_id)
     pdf_images = [ExtractedImage(**i) for i in json.loads(journey.pdf_images_json or "[]")]
     q_types = [t.strip() for t in (journey.question_type or "mcq,true_false").split(",") if t.strip()]
     key_points = json.loads(stage.key_points_json or "[]")
@@ -249,7 +263,7 @@ async def start_journey_stage(
     quiz_id = uuid.uuid4().hex
     quiz_row = QuizSetDB(
         id=quiz_id,
-        user_id=journey.user_id or user_id,
+        user_id=user_id,
         title=f"{journey.title} — Stage {stage.stage_order}: {stage.title}",
         source_mode=journey.source_mode,
         source_summary=stage.summary or "",
@@ -276,6 +290,7 @@ async def complete_journey_stage(
     journey_id: str,
     stage_id: str,
     payload: CompleteStageRequest,
+    user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
     res = await db.execute(
@@ -286,6 +301,8 @@ async def complete_journey_stage(
     journey = res.scalar_one_or_none()
     if not journey:
         raise HTTPException(status_code=404, detail="Journey tidak ditemukan.")
+    if journey.user_id != user_id:
+        raise HTTPException(status_code=403, detail="Anda tidak memiliki akses ke journey ini.")
 
     stages = sorted(journey.stages, key=lambda s: s.stage_order)
     stage = next((s for s in stages if s.id == stage_id), None)

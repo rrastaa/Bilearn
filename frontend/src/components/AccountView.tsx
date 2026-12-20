@@ -226,6 +226,8 @@ export function AccountView({
             </label>
             <input
               type="text"
+              name="display_name"
+              autoComplete="off"
               value={displayName}
               onChange={(e) => setDisplayName(e.target.value)}
               placeholder="Nama kamu"
@@ -240,6 +242,8 @@ export function AccountView({
             </label>
             <input
               type="number"
+              name="daily_goal_questions"
+              autoComplete="off"
               min={5}
               max={100}
               value={dailyGoal}

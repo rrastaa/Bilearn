@@ -190,6 +190,7 @@ export async function logoutAccount(): Promise<void> {
     // ignore network error on logout
   }
   setAuthToken(null);
+  setSavedGuestId(null);
 }
 
 export function resolveAssetUrl(url?: string | null): string | null {

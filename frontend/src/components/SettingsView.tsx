@@ -19,6 +19,7 @@ import {
   User,
 } from "lucide-react";
 import { getProviders, updateSettings } from "@/lib/api";
+import { TimerSelector } from "./TimerSelector";
 import type {
   AIProvider,
   AppSettings,
@@ -26,6 +27,7 @@ import type {
   ProvidersResponse,
   QuestionTypeItem,
   SourceMode,
+  TimerMode,
   VisualMode,
 } from "@/lib/types";
 
@@ -273,6 +275,8 @@ export function SettingsView({
                 </label>
                 <input
                   type="text"
+                  name="display_name"
+                  autoComplete="off"
                   value={form.display_name || ""}
                   onChange={(e) => setForm({ ...form, display_name: e.target.value })}
                   placeholder="Contoh: Fajar, Dina..."
@@ -285,6 +289,8 @@ export function SettingsView({
                 </label>
                 <input
                   type="number"
+                  name="daily_goal_questions"
+                  autoComplete="off"
                   min={1}
                   max={200}
                   value={form.daily_goal_questions ?? 10}
@@ -321,8 +327,11 @@ export function SettingsView({
                 Pengalaman Bermain
               </div>
               <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                Timer {form.timer_seconds === 0 ? "Tanpa Timer" : `${form.timer_seconds} detik`} ·
-                SFX {form.sfx_enabled ? "Aktif" : "Mati"}
+                Timer{" "}
+                {form.timer_seconds === 0
+                  ? "Tanpa Timer"
+                  : `${form.timer_seconds}d (${form.timer_mode === "total" ? "Total" : "Per Soal"})`}{" "}
+                · SFX {form.sfx_enabled ? "Aktif" : "Mati"}
               </div>
             </div>
           </div>
@@ -337,21 +346,15 @@ export function SettingsView({
           <div className="px-5 pb-5 pt-3 border-t border-[#ECECF6] dark:border-[#2B2944] space-y-3">
             <div>
               <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1.5">
-                Timer Default per Soal
+                Timer Default
               </label>
-              <select
-                value={form.timer_seconds}
-                onChange={(e) => setForm({ ...form, timer_seconds: Number(e.target.value) })}
-                className="w-full rounded-2xl border border-[#ECECF6] dark:border-[#2B2944] bg-[#F8F9FE] dark:bg-[#141326] px-3.5 py-2.5 text-sm font-semibold"
-              >
-                <option value={0}>Tanpa Timer</option>
-                <option value={15}>15 detik</option>
-                <option value={20}>20 detik</option>
-                <option value={30}>30 detik</option>
-                <option value={45}>45 detik</option>
-                <option value={60}>60 detik</option>
-                <option value={90}>90 detik</option>
-              </select>
+              <TimerSelector
+                timerSeconds={form.timer_seconds}
+                timerMode={(form.timer_mode as TimerMode) || "per_question"}
+                onChange={(sec, mode) =>
+                  setForm({ ...form, timer_seconds: sec, timer_mode: mode })
+                }
+              />
             </div>
 
             <div className="divide-y divide-[#ECECF6] dark:divide-[#2B2944]">
@@ -431,6 +434,8 @@ export function SettingsView({
                 </label>
                 <input
                   type="number"
+                  name="daily_goal_questions"
+                  autoComplete="off"
                   min={1}
                   max={200}
                   value={form.question_count}

@@ -134,6 +134,61 @@ body {
   transform: translateY(6px);
 }
 
+/* Friendly Boss Mode shifting flame & rising star embers */
+@keyframes boss-flame-sway {
+  0%, 100% {
+    transform: translateX(-50%) scale(1) skewX(-2deg);
+    opacity: 0.85;
+  }
+  33% {
+    transform: translateX(-50%) scale(1.08, 1.15) skewX(3deg);
+    opacity: 1;
+  }
+  66% {
+    transform: translateX(-50%) scale(0.96, 1.06) skewX(-3deg);
+    opacity: 0.9;
+  }
+}
+
+@keyframes boss-ember-rise {
+  0% {
+    transform: translateY(8px) scale(0.6);
+    opacity: 0;
+  }
+  25% {
+    opacity: 0.95;
+  }
+  100% {
+    transform: translateY(-44px) scale(1.05);
+    opacity: 0;
+  }
+}
+
+@keyframes custom-pulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.8;
+  }
+}
+
+.animate-custom-pulse {
+  animation: custom-pulse 2s ease-in-out infinite;
+}
+
+.boss-flame-outer {
+  animation: boss-flame-sway 2.2s ease-in-out infinite;
+}
+
+.boss-flame-inner {
+  animation: boss-flame-sway 1.6s ease-in-out infinite reverse;
+}
+
+.boss-ember {
+  animation: boss-ember-rise 1.9s ease-out infinite;
+}
+
 @page {
   size: A4;
   margin: 14mm 12mm;

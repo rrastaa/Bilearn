@@ -6,14 +6,18 @@ import {
   BookOpen,
   Check,
   CheckCircle2,
+  ChevronDown,
+  ChevronUp,
   Crown,
   Info,
   Loader2,
   Lock,
+  Navigation,
   Play,
   Quote,
   Sparkles,
   Star,
+  Trophy,
 } from "lucide-react";
 import { BottomSheet } from "./BottomSheet";
 import { MathText } from "./MathText";
@@ -28,16 +32,126 @@ interface JourneyMapViewProps {
   onOpenStageStudySheet: (quizId: string) => void;
 }
 
-const NODE_STEP_Y = 140;
-const TOP_PAD = 136;
-const BOTTOM_PAD = 104;
-const CANVAS_W = 340;
+const NODE_STEP_Y = 148;
+const TOP_PAD = 172;
+const BOTTOM_PAD = 128;
+const CANVAS_W = 356;
 const CENTER_X = CANVAS_W / 2;
 const LETTERS = ["A", "B", "C", "D"];
 
 function getNodeX(stageIndexFromBottom: number): number {
   const pattern = [0, -76, 0, 76];
   return CENTER_X + pattern[stageIndexFromBottom % pattern.length];
+}
+
+function hashJourneySeed(str: string): number {
+  let h = 0;
+  for (let i = 0; i < str.length; i++) {
+    h = (h << 5) - h + str.charCodeAt(i);
+    h |= 0;
+  }
+  return Math.abs(h);
+}
+
+interface JourneyBiome {
+  bgStyle: string;
+  darkBgStyle: string;
+  patternColor: string;
+  headerBg: string;
+  progressFill: string;
+}
+
+const JOURNEY_BIOMES: JourneyBiome[] = [
+  {
+    // 0: Kosmos Ungu
+    bgStyle:
+      "bg-[linear-gradient(180deg,rgba(105,73,255,0.08)_0%,rgba(139,92,246,0.10)_45%,rgba(236,72,153,0.06)_80%,transparent_100%)]",
+    darkBgStyle:
+      "dark:bg-[linear-gradient(180deg,rgba(105,73,255,0.14)_0%,rgba(139,92,246,0.16)_45%,rgba(236,72,153,0.08)_80%,transparent_100%)]",
+    patternColor: "text-[#6949FF]/22 dark:text-[#A78BFA]/22",
+    headerBg:
+      "bg-gradient-to-r from-[#EFEAFF] via-[#E8E2FF] to-[#F5E8FF] dark:from-[#261E4D] dark:via-[#221B44] dark:to-[#2C1A3B]",
+    progressFill: "bg-[#6949FF] dark:bg-[#A78BFA]",
+  },
+  {
+    // 1: Hutan Zamrud
+    bgStyle:
+      "bg-[linear-gradient(180deg,rgba(16,185,129,0.09)_0%,rgba(20,184,166,0.10)_45%,rgba(132,204,22,0.06)_80%,transparent_100%)]",
+    darkBgStyle:
+      "dark:bg-[linear-gradient(180deg,rgba(16,185,129,0.14)_0%,rgba(20,184,166,0.15)_45%,rgba(132,204,22,0.07)_80%,transparent_100%)]",
+    patternColor: "text-emerald-500/22 dark:text-emerald-400/20",
+    headerBg:
+      "bg-gradient-to-r from-[#E6F8F1] via-[#DFF5EC] to-[#EDF9E5] dark:from-[#13382B] dark:via-[#14332C] dark:to-[#1E3522]",
+    progressFill: "bg-emerald-600 dark:bg-emerald-400",
+  },
+  {
+    // 2: Samudra Biru
+    bgStyle:
+      "bg-[linear-gradient(180deg,rgba(14,165,233,0.09)_0%,rgba(59,130,246,0.10)_45%,rgba(99,102,241,0.06)_80%,transparent_100%)]",
+    darkBgStyle:
+      "dark:bg-[linear-gradient(180deg,rgba(14,165,233,0.14)_0%,rgba(59,130,246,0.15)_45%,rgba(99,102,241,0.08)_80%,transparent_100%)]",
+    patternColor: "text-sky-500/22 dark:text-sky-400/20",
+    headerBg:
+      "bg-gradient-to-r from-[#E6F3FF] via-[#DFEEFF] to-[#EAEBFF] dark:from-[#132C44] dark:via-[#172845] dark:to-[#202348]",
+    progressFill: "bg-sky-600 dark:bg-sky-400",
+  },
+  {
+    // 3: Senja Emas
+    bgStyle:
+      "bg-[linear-gradient(180deg,rgba(245,158,11,0.09)_0%,rgba(249,115,22,0.10)_45%,rgba(244,63,94,0.06)_80%,transparent_100%)]",
+    darkBgStyle:
+      "dark:bg-[linear-gradient(180deg,rgba(245,158,11,0.14)_0%,rgba(249,115,22,0.14)_45%,rgba(244,63,94,0.08)_80%,transparent_100%)]",
+    patternColor: "text-amber-500/22 dark:text-amber-400/20",
+    headerBg:
+      "bg-gradient-to-r from-[#FFF4E0] via-[#FFECD2] to-[#FFE8E8] dark:from-[#382613] dark:via-[#3B2316] dark:to-[#3A1C26]",
+    progressFill: "bg-amber-600 dark:bg-amber-400",
+  },
+  {
+    // 4: Sakura Pink
+    bgStyle:
+      "bg-[linear-gradient(180deg,rgba(236,72,153,0.09)_0%,rgba(244,63,94,0.09)_45%,rgba(168,85,247,0.06)_80%,transparent_100%)]",
+    darkBgStyle:
+      "dark:bg-[linear-gradient(180deg,rgba(236,72,153,0.14)_0%,rgba(244,63,94,0.13)_45%,rgba(168,85,247,0.08)_80%,transparent_100%)]",
+    patternColor: "text-pink-500/22 dark:text-pink-400/20",
+    headerBg:
+      "bg-gradient-to-r from-[#FCE8F3] via-[#FDE6EE] to-[#F3E8FF] dark:from-[#3B1931] dark:via-[#3B1829] dark:to-[#2C1A3F]",
+    progressFill: "bg-pink-600 dark:bg-pink-400",
+  },
+];
+
+function BossArenaBadge({
+  isArmed,
+  nodeX,
+  y,
+}: {
+  isArmed: boolean;
+  nodeX: number;
+  y: number;
+}) {
+  return (
+    <div
+      aria-hidden="true"
+      style={{
+        left: nodeX,
+        top: isArmed ? y - 104 : y - 52,
+        transitionTimingFunction: "cubic-bezier(0.34, 1.45, 0.64, 1)",
+      }}
+      className={`pointer-events-none select-none absolute -translate-x-1/2 -translate-y-10 flex flex-col items-center transition-all duration-300 ${
+        isArmed ? "z-30 scale-105" : "z-20 scale-100"
+      }`}
+    >
+      <div
+        className={`px-3 py-0.5 rounded-full bg-gradient-to-r from-rose-500 via-amber-500 to-rose-500 text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1 border whitespace-nowrap transition-all duration-300 ${
+          isArmed
+            ? "border-amber-200 ring-2 ring-amber-300/70 shadow-[0_0_16px_rgba(251,191,36,0.55)] animate-custom-pulse"
+            : "border-white/30"
+        }`}
+      >
+        <Crown className="w-3 h-3" />
+        <span>Boss Arena</span>
+      </div>
+    </div>
+  );
 }
 
 export function JourneyMapView({
@@ -49,6 +163,7 @@ export function JourneyMapView({
   const [studySheetStage, setStudySheetStage] = useState<JourneyStage | null>(null);
   const [studySheetQuiz, setStudySheetQuiz] = useState<QuizSet | null>(null);
   const [loadingStudySheet, setLoadingStudySheet] = useState(false);
+  const [stageStatsOpen, setStageStatsOpen] = useState(true);
   const [skipConfirmStage, setSkipConfirmStage] = useState<JourneyStage | null>(null);
   const [startingId, setStartingId] = useState<string | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
@@ -57,6 +172,8 @@ export function JourneyMapView({
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const cover = getQuizCover(journey.id, journey.title);
+  const journeySeed = hashJourneySeed(`${journey.id}:${journey.title}`);
+  const biome = JOURNEY_BIOMES[journeySeed % JOURNEY_BIOMES.length];
   const stagesAsc = [...journey.stages].sort((a, b) => a.stage_order - b.stage_order);
   const totalCount = stagesAsc.length;
   const totalHeight = TOP_PAD + Math.max(0, totalCount - 1) * NODE_STEP_Y + BOTTOM_PAD;
@@ -68,6 +185,9 @@ export function JourneyMapView({
   }));
 
   const firstUnfinished = stagesAsc.find((s) => s.status !== "completed");
+  const isBossArmed = nodes.some(
+    ({ stage }) => stage.id === armedStageId && stage.stage_type === "boss"
+  );
   const activeStageId =
     stagesAsc.find((s) => s.status === "unlocked")?.id ||
     firstUnfinished?.id ||
@@ -144,67 +264,226 @@ export function JourneyMapView({
 
   return (
     <div
-      className="max-w-xl mx-auto"
+      className="-mx-3 sm:-mx-4 -mt-4 sm:-mt-8 pb-6"
       onClick={() => {
         if (armedStageId) setArmedStageId(null);
       }}
     >
-      {/* Compact Sticky Top Title Bar */}
-      <div className="sticky top-14 sm:top-16 z-40 -mx-3 sm:-mx-4 px-3 sm:px-4 py-2.5 bg-[#F8F9FE]/92 dark:bg-[#121121]/92 backdrop-blur-md border-b border-[#ECECF6] dark:border-[#2B2944]">
-        <div className="max-w-xl mx-auto flex items-center justify-between gap-3">
-          <div className="flex items-center gap-2.5 min-w-0">
-            
-            <div className="min-w-0">
-              <h1 className="text-sm font-black text-slate-900 dark:text-white truncate">
-                {journey.title}
-              </h1>
-              <div className="flex items-center gap-2 text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                <span>
-                  {journey.completed_stages}/{journey.total_stages} Stage
-                </span>
-                <span>•</span>
-                <span>{progressPct}%</span>
+      {/* Full-Bleed Soft Matte Sticky Header (No Left/Right Margins, Eye-Friendly) */}
+      <div className={`sticky top-14 sm:top-16 z-40 relative overflow-hidden px-4 sm:px-6 py-3.5 text-slate-900 dark:text-white border-b border-black/5 dark:border-white/10 shadow-sm ${biome.headerBg}`}>
+        <div
+          aria-hidden="true"
+          className="pointer-events-none select-none absolute right-4 bottom-1 text-5xl opacity-15 rotate-12"
+        >
+          {cover.emoji}
+        </div>
+
+        <div className="relative z-10 max-w-xl mx-auto">
+          <div className="flex items-center justify-between gap-2.5">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="w-10 h-10 rounded-2xl bg-white/70 dark:bg-white/15 backdrop-blur-sm flex items-center justify-center text-xl shrink-0 shadow-sm">
+                {cover.emoji}
               </div>
+              <div className="min-w-0">
+                <h1 className="text-sm sm:text-base font-black text-slate-900 dark:text-white truncate">
+                  {journey.title}
+                </h1>
+                <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-600 dark:text-white/75">
+                  <span>
+                    {journey.completed_stages}/{journey.total_stages} Stage
+                  </span>
+                  <span>•</span>
+                  <span>{progressPct}%</span>
+                </div>
+              </div>
+            </div>
+
+            <div className="flex items-center gap-1.5 shrink-0">
+              <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/75 dark:bg-black/25 backdrop-blur-sm text-amber-600 dark:text-amber-300 text-xs font-extrabold shadow-xs">
+                <Star className="w-3.5 h-3.5 text-amber-500 dark:text-amber-300 fill-amber-400" />
+                <span>
+                  {journey.total_stars}/{journey.max_stars}
+                </span>
+              </div>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  activeNodeRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+                }}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/75 hover:bg-white dark:bg-white/15 dark:hover:bg-white/25 backdrop-blur-sm text-slate-800 dark:text-white text-[11px] font-extrabold transition cursor-pointer shadow-xs"
+              >
+                <Navigation className="w-3 h-3" />
+                <span>Fokus</span>
+              </button>
             </div>
           </div>
 
-          <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-300 text-xs font-extrabold shrink-0">
-            <Star className="w-3.5 h-3.5 text-amber-400 fill-amber-400" />
-            <span>
-              {journey.total_stars}/{journey.max_stars}
-            </span>
+          <div className="mt-2.5 h-1.5 w-full rounded-full bg-black/10 dark:bg-black/25 overflow-hidden">
+            <div
+              className={`h-full rounded-full transition-all duration-500 ${biome.progressFill}`}
+              style={{ width: `${Math.max(4, progressPct)}%` }}
+            />
           </div>
         </div>
       </div>
 
-      {/* Bottom-to-Top Curved Journey Canvas */}
-      <div className="relative mx-auto mt-2" style={{ width: CANVAS_W, height: totalHeight }}>
+      {/* Full-Bleed Bottom-to-Top Curved Journey Canvas with Subtle Star & Sparkle Texture */}
+      <div className={`relative w-full overflow-hidden ${biome.bgStyle} ${biome.darkBgStyle}`}>
+        {/* Repeating Star & Sparkle Pattern Texture with Smooth Top/Bottom Fade */}
         <svg
-          width={CANVAS_W}
-          height={totalHeight}
-          viewBox={`0 0 ${CANVAS_W} ${totalHeight}`}
-          className="pointer-events-none absolute inset-0"
+          aria-hidden="true"
+          className={`pointer-events-none select-none absolute inset-0 w-full h-full ${biome.patternColor}`}
+          style={{
+            maskImage:
+              "linear-gradient(to bottom, transparent 0%, black 12%, black 85%, transparent 100%)",
+            WebkitMaskImage:
+              "linear-gradient(to bottom, transparent 0%, black 12%, black 85%, transparent 100%)",
+          }}
         >
-          {nodes.slice(0, -1).map((curr, i) => {
-            const next = nodes[i + 1];
-            const midY = (curr.y + next.y) / 2;
-            const d = `M ${curr.x} ${curr.y} C ${curr.x} ${midY}, ${next.x} ${midY}, ${next.x} ${next.y}`;
-            const isPassed = curr.stage.status === "completed";
-
-            return (
+          <defs>
+            <pattern
+              id={`star-tex-${journey.id}`}
+              width="220"
+              height="220"
+              patternUnits="userSpaceOnUse"
+            >
+              {/* Varied 4-point sparkles & stardust with distinct opacities and organic spacing */}
               <path
-                key={`${curr.stage.id}-${next.stage.id}`}
-                d={d}
-                fill="none"
-                stroke={isPassed ? "#F59E0B" : "#6949FF"}
-                strokeOpacity={isPassed ? 0.85 : 0.35}
-                strokeWidth={6}
-                strokeLinecap="round"
-                strokeDasharray={isPassed ? undefined : "10 10"}
+                d="M34 26L35.6 29.8L39.4 31.4L35.6 33L34 36.8L32.4 33L28.6 31.4L32.4 29.8L34 26Z"
+                fill="currentColor"
+                fillOpacity="0.8"
               />
-            );
-          })}
+              <path
+                d="M172 64L173.1 66.6L175.7 67.7L173.1 68.8L172 71.4L170.9 68.8L168.3 67.7L170.9 66.6L172 64Z"
+                fill="currentColor"
+                fillOpacity="0.45"
+              />
+              <path
+                d="M96 146L97.5 149.4L100.9 150.9L97.5 152.4L96 155.8L94.5 152.4L91.1 150.9L94.5 149.4L96 146Z"
+                fill="currentColor"
+                fillOpacity="0.65"
+              />
+              <path
+                d="M194 182L195 184.2L197.2 185.2L195 186.2L194 188.4L193 186.2L190.8 185.2L193 184.2L194 182Z"
+                fill="currentColor"
+                fillOpacity="0.32"
+              />
+              <circle cx="118" cy="42" r="1.4" fill="currentColor" fillOpacity="0.35" />
+              <circle cx="28" cy="118" r="1.8" fill="currentColor" fillOpacity="0.55" />
+              <circle cx="154" cy="128" r="1.2" fill="currentColor" fillOpacity="0.28" />
+              <circle cx="58" cy="196" r="1.6" fill="currentColor" fillOpacity="0.72" />
+              <circle cx="206" cy="18" r="1.1" fill="currentColor" fillOpacity="0.42" />
+            </pattern>
+          </defs>
+          <rect width="100%" height="100%" fill={`url(#star-tex-${journey.id})`} />
         </svg>
+
+        <div className="relative mx-auto" style={{ width: CANVAS_W, height: totalHeight }}>
+          {/* Friendly Spotlight Dim Overlay & Bottom-of-Page Rising Flame when Boss Stage is Armed */}
+          <div
+            aria-hidden={!isBossArmed}
+            onClick={() => setArmedStageId(null)}
+            className={`fixed inset-0 z-20 bg-slate-950/35 dark:bg-black/50 backdrop-blur-[1.5px] transition-opacity duration-300 ${
+              isBossArmed
+                ? "opacity-100 pointer-events-auto"
+                : "opacity-0 pointer-events-none"
+            }`}
+          />
+          <div
+            aria-hidden="true"
+            className={`pointer-events-none select-none fixed inset-x-0 bottom-0 h-56 sm:h-64 z-20 overflow-hidden transition-all duration-500 ${
+              isBossArmed ? "opacity-100 translate-y-0" : "opacity-0 translate-y-8"
+            }`}
+          >
+            {/* Shifting warm flame waves rising from bottom of screen */}
+            <div className="boss-flame-outer absolute left-1/2 -bottom-10 w-[130%] h-52 rounded-[50%] bg-gradient-to-t from-orange-500/45 via-amber-400/25 to-transparent blur-2xl" />
+            <div className="boss-flame-inner absolute left-1/2 -bottom-12 w-[95%] h-44 rounded-[50%] bg-gradient-to-t from-rose-500/40 via-amber-300/25 to-transparent blur-xl" />
+
+            {/* Friendly rising sparkle embers across the bottom edge */}
+            <span
+              className="boss-ember absolute left-[14%] bottom-4 w-2 h-2 rounded-full bg-amber-300 shadow-[0_0_10px_#FCD34D]"
+              style={{ animationDelay: "0s" }}
+            />
+            <span
+              className="boss-ember absolute left-[32%] bottom-6 w-2.5 h-2.5 rounded-full bg-orange-300 shadow-[0_0_10px_#FDBA74]"
+              style={{ animationDelay: "0.45s" }}
+            />
+            <span
+              className="boss-ember absolute left-[52%] bottom-3 w-2 h-2 rounded-full bg-yellow-200 shadow-[0_0_8px_#FEF08A]"
+              style={{ animationDelay: "0.9s" }}
+            />
+            <span
+              className="boss-ember absolute left-[70%] bottom-7 w-2.5 h-2.5 rounded-full bg-rose-300 shadow-[0_0_10px_#FDA4AF]"
+              style={{ animationDelay: "1.35s" }}
+            />
+            <span
+              className="boss-ember absolute left-[86%] bottom-4 w-2 h-2 rounded-full bg-amber-200 shadow-[0_0_8px_#FDE68A]"
+              style={{ animationDelay: "0.7s" }}
+            />
+          </div>
+          {/* Decorative Path + Glow */}
+          <svg
+            width={CANVAS_W}
+            height={totalHeight}
+            viewBox={`0 0 ${CANVAS_W} ${totalHeight}`}
+            className="pointer-events-none absolute inset-0"
+          >
+            {nodes.slice(0, -1).map((curr, i) => {
+              const next = nodes[i + 1];
+              const midY = (curr.y + next.y) / 2;
+              const d = `M ${curr.x} ${curr.y} C ${curr.x} ${midY}, ${next.x} ${midY}, ${next.x} ${next.y}`;
+              const isPassed = curr.stage.status === "completed";
+
+              return (
+                <g key={`${curr.stage.id}-${next.stage.id}`}>
+                  {/* Soft outer glow */}
+                  <path
+                    d={d}
+                    fill="none"
+                    stroke={isPassed ? "#F59E0B" : "#6949FF"}
+                    strokeOpacity={isPassed ? 0.2 : 0.12}
+                    strokeWidth={14}
+                    strokeLinecap="round"
+                  />
+                  {/* Crisp inner path */}
+                  <path
+                    d={d}
+                    fill="none"
+                    stroke={isPassed ? "#F59E0B" : "#6949FF"}
+                    strokeOpacity={isPassed ? 0.9 : 0.4}
+                    strokeWidth={6}
+                    strokeLinecap="round"
+                    strokeDasharray={isPassed ? undefined : "10 10"}
+                  />
+                </g>
+              );
+            })}
+          </svg>
+
+          {/* Boss Arena Badge */}
+          {nodes
+            .filter(({ stage }) => stage.stage_type === "boss")
+            .map(({ stage, x, y }) => (
+              <BossArenaBadge
+                key={`boss-badge-${stage.id}`}
+                isArmed={armedStageId === stage.id}
+                nodeX={x}
+                y={y}
+              />
+            ))}
+
+          {/* Start Camp Badge at the bottom */}
+          {nodes.length > 0 && (
+            <div
+              aria-hidden="true"
+              style={{ left: nodes[0].x, top: nodes[0].y + 72 }}
+              className="pointer-events-none select-none absolute -translate-x-1/2 flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/15 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-[10px] font-black uppercase tracking-wider"
+            >
+              <Sparkles className="w-3 h-3" />
+              <span>Titik Mulai</span>
+            </div>
+          )}
 
         {/* Stage Nodes */}
         {nodes.map(({ stage, x, y }) => {
@@ -216,7 +495,8 @@ export function JourneyMapView({
 
           let puckClasses =
             "bg-slate-200 dark:bg-[#272542] text-slate-500 dark:text-slate-400";
-          let puckLip = "#171629";
+          let puckLip: string | undefined;
+          const puckLipClass = "bg-slate-300 dark:bg-[#171629]";
           if (isBoss) {
             if (isCompleted) {
               puckClasses = "bg-[#F59E0B] text-slate-950";
@@ -279,7 +559,7 @@ export function JourneyMapView({
                   } inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-[11px] font-extrabold whitespace-nowrap active:translate-y-0.5 cursor-pointer ${
                     stage.quiz_id
                       ? "bg-[#0284C7] hover:bg-[#0EA5E9] text-white shadow-[0_3px_0_#0369A1]"
-                      : "bg-[#334155] hover:bg-[#475569] text-slate-200 shadow-[0_3px_0_#1E293B]"
+                      : "bg-slate-200 hover:bg-slate-300 text-slate-700 shadow-[0_3px_0_#CBD5E1] dark:bg-[#334155] dark:hover:bg-[#475569] dark:text-slate-200 dark:shadow-[0_3px_0_#1E293B]"
                   }`}
                 >
                   <BookOpen className="w-3.5 h-3.5" />
@@ -288,7 +568,13 @@ export function JourneyMapView({
               </div>
 
               {/* 2-Layer 3D Tilted Puck Button: stationary dark base + bright top cap that presses down into it */}
-              <div style={{ perspective: "460px" }}>
+              <div className="relative" style={{ perspective: "460px" }}>
+                {stage.id === activeStageId && !isCompleted && (
+                  <span
+                    aria-hidden="true"
+                    className="pointer-events-none absolute -inset-2 rounded-full border-2 border-[#6949FF]/45 dark:border-[#9D85FF]/55 animate-ping"
+                  />
+                )}
                 <button
                   type="button"
                   disabled={startingId !== null}
@@ -296,11 +582,13 @@ export function JourneyMapView({
                   className="journey-puck-wrap relative w-[84px] h-[82px] cursor-pointer focus:outline-none"
                   title={isArmed ? `Klik lagi untuk mulai Stage ${stage.stage_order}` : stage.title}
                 >
-                  {/* Stationary 3D Dark Base (never moves) */}
+                  {/* Stationary 3D Base (never moves) */}
                   <span
                     aria-hidden="true"
-                    style={{ backgroundColor: puckLip }}
-                    className="absolute inset-x-0 bottom-0 h-[74px] rounded-full"
+                    style={puckLip ? { backgroundColor: puckLip } : undefined}
+                    className={`absolute inset-x-0 bottom-0 h-[74px] rounded-full ${
+                      puckLip ? "" : puckLipClass
+                    }`}
                   />
                   {/* Bright Top Cap (slides cleanly down into the stationary base on press) */}
                   <span
@@ -332,7 +620,7 @@ export function JourneyMapView({
                       className={`w-3 h-3 ${
                         n <= stage.stars
                           ? "text-amber-400 fill-amber-400"
-                          : "text-slate-300 fill-[#121121] dark:text-[#2B2944]"
+                          : "text-slate-300 fill-slate-200 dark:text-[#2B2944] dark:fill-[#121121]"
                       }`}
                     />
                   ))}
@@ -350,6 +638,7 @@ export function JourneyMapView({
             </div>
           );
         })}
+        </div>
       </div>
 
       {/* Swipe-Down BottomSheet: Info Materi */}
@@ -428,6 +717,79 @@ export function JourneyMapView({
           </div>
         ) : studySheetQuiz ? (
           <div className="space-y-4">
+            {/* Collapsible Hasil Stage Bar */}
+            {studySheetStage && (
+              <div className="rounded-2xl border border-[#ECECF6] dark:border-[#2B2944] bg-[#F8F9FE] dark:bg-[#141326] overflow-hidden">
+                <button
+                  type="button"
+                  onClick={() => setStageStatsOpen((v) => !v)}
+                  className="w-full px-4 py-3 flex items-center justify-between gap-2 text-left cursor-pointer hover:bg-white/60 dark:hover:bg-white/5 transition"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <div className="w-7 h-7 rounded-xl bg-amber-500/15 text-amber-500 flex items-center justify-center shrink-0">
+                      <Trophy className="w-4 h-4" />
+                    </div>
+                    <div className="min-w-0">
+                      <div className="text-xs font-extrabold text-slate-900 dark:text-white">
+                        Hasil Stage {studySheetStage.stage_order}
+                      </div>
+                      {!stageStatsOpen && (
+                        <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate">
+                          Skor Tertinggi: {studySheetStage.best_score.toLocaleString("id-ID")} · {studySheetStage.stars}/3 Bintang
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                  {stageStatsOpen ? (
+                    <ChevronUp className="w-4 h-4 text-slate-400 shrink-0" />
+                  ) : (
+                    <ChevronDown className="w-4 h-4 text-slate-400 shrink-0" />
+                  )}
+                </button>
+
+                {stageStatsOpen && (
+                  <div className="px-4 pb-3.5 pt-1 border-t border-[#ECECF6] dark:border-[#2B2944] grid grid-cols-3 gap-2">
+                    <div className="rounded-xl bg-white dark:bg-[#1B1A2E] p-2.5 text-center border border-[#ECECF6] dark:border-[#2B2944]">
+                      <div className="text-[10px] font-bold text-slate-400 uppercase">
+                        Skor Tertinggi
+                      </div>
+                      <div className="text-sm font-black text-slate-900 dark:text-white mt-0.5">
+                        {Math.max(
+                          studySheetStage.best_score,
+                          studySheetQuiz.best_score || 0
+                        ).toLocaleString("id-ID")}
+                      </div>
+                    </div>
+                    <div className="rounded-xl bg-white dark:bg-[#1B1A2E] p-2.5 text-center border border-[#ECECF6] dark:border-[#2B2944]">
+                      <div className="text-[10px] font-bold text-slate-400 uppercase">
+                        Akurasi
+                      </div>
+                      <div className="text-sm font-black text-emerald-600 dark:text-emerald-400 mt-0.5">
+                        {studySheetQuiz.best_accuracy}%
+                      </div>
+                    </div>
+                    <div className="rounded-xl bg-white dark:bg-[#1B1A2E] p-2.5 text-center border border-[#ECECF6] dark:border-[#2B2944]">
+                      <div className="text-[10px] font-bold text-slate-400 uppercase">
+                        Bintang
+                      </div>
+                      <div className="flex items-center justify-center gap-0.5 mt-1">
+                        {[1, 2, 3].map((n) => (
+                          <Star
+                            key={n}
+                            className={`w-3.5 h-3.5 ${
+                              n <= studySheetStage.stars
+                                ? "text-amber-400 fill-amber-400"
+                                : "text-slate-300 dark:text-slate-600"
+                            }`}
+                          />
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
+              </div>
+            )}
+
             {studySheetQuiz.questions.map((q, idx) => (
               <div
                 key={q.id}

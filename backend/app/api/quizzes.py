@@ -10,7 +10,7 @@ from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.settings import load_app_settings
-from app.core.auth import get_current_user_id, resolve_user_from_request
+from app.core.auth import get_current_user_id
 from app.core.database import AsyncSessionLocal, get_db
 from app.models.db_models import QuizAttemptDB, QuizSetDB
 from app.models.schemas import (
@@ -74,14 +74,10 @@ def _row_to_summary(row: QuizSetDB) -> QuizSetSummary:
 
 @router.get("", response_model=list[QuizSetSummary])
 async def list_quizzes(
-    user_id: str | None = Depends(get_current_user_id),
+    user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
-    stmt = select(QuizSetDB)
-    if user_id:
-        stmt = stmt.where(QuizSetDB.user_id == user_id)
-    else:
-        stmt = stmt.where(QuizSetDB.user_id.is_(None))
+    stmt = select(QuizSetDB).where(QuizSetDB.user_id == user_id)
     result = await db.execute(stmt.order_by(desc(QuizSetDB.updated_at)))
     rows = result.scalars().all()
     return [_row_to_summary(r) for r in rows]
@@ -89,17 +85,11 @@ async def list_quizzes(
 
 @router.get("/stats", response_model=DashboardStats)
 async def get_dashboard_stats(
-    user_id: str | None = Depends(get_current_user_id),
+    user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
-    q_stmt = select(QuizSetDB)
-    a_stmt = select(QuizAttemptDB)
-    if user_id:
-        q_stmt = q_stmt.where(QuizSetDB.user_id == user_id)
-        a_stmt = a_stmt.where(QuizAttemptDB.user_id == user_id)
-    else:
-        q_stmt = q_stmt.where(QuizSetDB.user_id.is_(None))
-        a_stmt = a_stmt.where(QuizAttemptDB.user_id.is_(None))
+    q_stmt = select(QuizSetDB).where(QuizSetDB.user_id == user_id)
+    a_stmt = select(QuizAttemptDB).where(QuizAttemptDB.user_id == user_id)
     q_res = await db.execute(q_stmt.order_by(desc(QuizSetDB.updated_at)))
     quiz_rows = q_res.scalars().all()
 
@@ -159,18 +149,30 @@ async def get_dashboard_stats(
 
 
 @router.get("/{quiz_id}", response_model=QuizSet)
-async def get_quiz(quiz_id: str, db: AsyncSession = Depends(get_db)):
+async def get_quiz(
+    quiz_id: str,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
     row = await db.get(QuizSetDB, quiz_id)
     if not row:
         raise HTTPException(status_code=404, detail="Kuis tidak ditemukan.")
+    if row.user_id != user_id:
+        raise HTTPException(status_code=403, detail="Anda tidak memiliki akses ke kuis ini.")
     return _row_to_quiz_set(row)
 
 
 @router.delete("/{quiz_id}")
-async def delete_quiz(quiz_id: str, db: AsyncSession = Depends(get_db)):
+async def delete_quiz(
+    quiz_id: str,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
     row = await db.get(QuizSetDB, quiz_id)
     if not row:
         raise HTTPException(status_code=404, detail="Kuis tidak ditemukan.")
+    if row.user_id != user_id:
+        raise HTTPException(status_code=403, detail="Anda tidak memiliki akses ke kuis ini.")
     await db.delete(row)
     await db.commit()
     return {"deleted": True, "id": quiz_id}
@@ -179,7 +181,7 @@ async def delete_quiz(quiz_id: str, db: AsyncSession = Depends(get_db)):
 @router.post("/blueprint", response_model=QuizBlueprint)
 async def create_blueprint(
     req: BlueprintRequest,
-    user_id: str | None = Depends(get_current_user_id),
+    user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
     if not req.source_text.strip():
@@ -196,7 +198,7 @@ async def create_blueprint(
 @router.post("/grade-essay", response_model=GradeEssayResponse)
 async def grade_essay(
     req: GradeEssayRequest,
-    user_id: str | None = Depends(get_current_user_id),
+    user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
     settings = await load_app_settings(db, user_id)
@@ -218,7 +220,7 @@ class SavePartialQuizRequest(BaseModel):
 @router.post("/save-partial", response_model=QuizSet)
 async def save_partial_quiz(
     req: SavePartialQuizRequest,
-    user_id: str | None = Depends(get_current_user_id),
+    user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
     if not req.questions:
@@ -245,14 +247,17 @@ async def save_partial_quiz(
 
 
 @router.post("/generate")
-async def generate_quiz_sse(req: GenerateQuizRequest, request: Request):
+async def generate_quiz_sse(
+    req: GenerateQuizRequest,
+    request: Request,
+    user_id: str = Depends(get_current_user_id),
+):
     if not req.source_text.strip():
         raise HTTPException(status_code=400, detail="Materi tidak boleh kosong.")
 
     async def event_stream():
         async with AsyncSessionLocal() as db:
-            user = await resolve_user_from_request(request, db)
-            stream_user_id = user.id if user else (request.headers.get("X-Guest-Id", "").strip() or None)
+            stream_user_id = user_id
             settings = await load_app_settings(db, stream_user_id)
 
         collected_questions: list[dict] = [q.model_dump() for q in req.existing_questions]
@@ -326,12 +331,14 @@ async def generate_quiz_sse(req: GenerateQuizRequest, request: Request):
 async def create_attempt(
     quiz_id: str,
     payload: CreateAttemptRequest,
-    user_id: str | None = Depends(get_current_user_id),
+    user_id: str = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
     quiz = await db.get(QuizSetDB, quiz_id)
     if not quiz:
         raise HTTPException(status_code=404, detail="Kuis tidak ditemukan.")
+    if quiz.user_id != user_id:
+        raise HTTPException(status_code=403, detail="Anda tidak memiliki akses ke kuis ini.")
 
     accuracy = (payload.correct_count / payload.total_count * 100.0) if payload.total_count > 0 else 0.0
     now = datetime.now(timezone.utc)
@@ -371,10 +378,19 @@ async def create_attempt(
 
 
 @router.get("/{quiz_id}/attempts", response_model=list[QuizAttempt])
-async def list_attempts(quiz_id: str, db: AsyncSession = Depends(get_db)):
+async def list_attempts(
+    quiz_id: str,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    quiz = await db.get(QuizSetDB, quiz_id)
+    if not quiz:
+        raise HTTPException(status_code=404, detail="Kuis tidak ditemukan.")
+    if quiz.user_id != user_id:
+        raise HTTPException(status_code=403, detail="Anda tidak memiliki akses ke kuis ini.")
     result = await db.execute(
         select(QuizAttemptDB)
-        .where(QuizAttemptDB.quiz_id == quiz_id)
+        .where(QuizAttemptDB.quiz_id == quiz_id, QuizAttemptDB.user_id == user_id)
         .order_by(desc(QuizAttemptDB.completed_at))
     )
     rows = result.scalars().all()

@@ -43,7 +43,7 @@ export function AuthGateView({
   useEffect(() => {
     getAuthProviders()
       .then(setProviders)
-      .catch(() => {});
+      .catch(() => { });
 
     // Handle OAuth implicit redirect hash (#access_token=...) if returning from Supabase OAuth
     if (typeof window !== "undefined" && window.location.hash.includes("access_token=")) {
@@ -80,14 +80,14 @@ export function AuthGateView({
       const res =
         mode === "register"
           ? await registerAccount({
-              email: email.trim(),
-              display_name: displayName.trim() || email.trim().split("@")[0],
-              password,
-            })
+            email: email.trim(),
+            display_name: displayName.trim() || email.trim().split("@")[0],
+            password,
+          })
           : await loginAccount({
-              email: email.trim(),
-              password,
-            });
+            email: email.trim(),
+            password,
+          });
       onAuthenticated(res.user);
     } catch (err) {
       setError(err instanceof Error ? err.message : "Autentikasi gagal.");
@@ -166,11 +166,10 @@ export function AuthGateView({
                 setMode("login");
                 setError(null);
               }}
-              className={`py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition cursor-pointer ${
-                mode === "login"
+              className={`py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition cursor-pointer ${mode === "login"
                   ? "bg-[#6949FF] text-white shadow-sm"
                   : "text-slate-600 dark:text-slate-300"
-              }`}
+                }`}
             >
               Masuk
             </button>
@@ -180,11 +179,10 @@ export function AuthGateView({
                 setMode("register");
                 setError(null);
               }}
-              className={`py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition cursor-pointer ${
-                mode === "register"
+              className={`py-2.5 rounded-xl text-xs sm:text-sm font-extrabold transition cursor-pointer ${mode === "register"
                   ? "bg-[#6949FF] text-white shadow-sm"
                   : "text-slate-600 dark:text-slate-300"
-              }`}
+                }`}
             >
               Daftar Akun
             </button>
@@ -208,6 +206,8 @@ export function AuthGateView({
                   <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
                   <input
                     type="text"
+                    name="nickname"
+                    autoComplete="nickname"
                     value={displayName}
                     onChange={(e) => setDisplayName(e.target.value)}
                     placeholder="Contoh: Rasti fans munchen ㅋㅋㅋ"
@@ -272,29 +272,36 @@ export function AuthGateView({
           <div className="relative flex items-center py-1">
             <div className="flex-1 border-t border-[#ECECF6] dark:border-[#2B2944]" />
             <span className="px-3 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-              atau lanjutkan dengan
+              atau 
             </span>
             <div className="flex-1 border-t border-[#ECECF6] dark:border-[#2B2944]" />
           </div>
 
           {/* Google & Apple Buttons */}
-          <div className="grid grid-cols-2 gap-2.5">
+          <div className="grid grid-cols-1 gap-2.5">
+
             <button
               type="button"
               disabled={loading || guestLoading}
               onClick={() => handleOAuthClick("google")}
-              className="h-11 rounded-2xl border border-[#ECECF6] dark:border-[#2B2944] bg-white dark:bg-[#141326] hover:bg-slate-50 dark:hover:bg-[#23213B] text-slate-800 dark:text-white text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-60"
+              className="h-11 w-full rounded-lg border border-[#747775] dark:border-[#8E918F] bg-white dark:bg-white hover:bg-[#F8FAFD] text-[#1F1F1F] text-sm font-medium inline-flex items-center justify-center gap-3 transition-colors cursor-pointer disabled:opacity-60 disabled:cursor-not-allowed"
             >
-              <svg className="w-4 h-4" viewBox="0 0 24 24" aria-hidden="true">
-                <path
-                  fill="#EA4335"
-                  d="M12 10.2v3.9h5.5c-.2 1.3-1.5 3.9-5.5 3.9-3.3 0-6-2.7-6-6s2.7-6 6-6c1.9 0 3.1.8 3.9 1.5l2.7-2.6C16.9 3.3 14.7 2.4 12 2.4 6.7 2.4 2.4 6.7 2.4 12s4.3 9.6 9.6 9.6c5.5 0 9.2-3.9 9.2-9.4 0-.6-.1-1.1-.2-1.6H12z"
-                />
+              <svg
+                className="w-5 h-5 shrink-0"
+                viewBox="0 0 48 48"
+                aria-hidden="true"
+              >
+                <path fill="#EA4335" d="M24 9.5c3.54 0 6.71 1.22 9.21 3.6l6.85-6.85C35.9 2.38 30.47 0 24 0 14.62 0 6.51 5.38 2.56 13.22l7.98 6.19C12.43 13.72 17.74 9.5 24 9.5z" />
+                <path fill="#4285F4" d="M46.98 24.55c0-1.57-.15-3.09-.38-4.55H24v9.02h12.94c-.58 2.96-2.26 5.48-4.72 7.18l7.28 5.65c4.25-3.93 6.7-9.72 6.7-17.3z" />
+                <path fill="#FBBC05" d="M10.53 28.59a14.4 14.4 0 0 1 0-9.18l-7.98-6.19a23.9 23.9 0 0 0 0 21.56l7.98-6.19z" />
+                <path fill="#34A853" d="M24 48c6.48 0 11.93-2.13 15.9-5.8l-7.28-5.65c-2.02 1.35-4.6 2.15-8.62 2.15-6.26 0-11.57-4.22-13.46-9.91l-7.98 6.19C6.51 42.62 14.62 48 24 48z" />
               </svg>
-              <span>Google</span>
+
+              <span>Continue with Google</span>
             </button>
 
-            <button
+
+            {/* <button
               type="button"
               disabled={loading || guestLoading}
               onClick={() => handleOAuthClick("apple")}
@@ -304,7 +311,7 @@ export function AuthGateView({
                 <path d="M16.4 12.6c0-2.1 1.7-3.1 1.8-3.2-1-1.4-2.5-1.6-3-1.7-1.3-.1-2.5.8-3.1.8-.7 0-1.7-.7-2.8-.7-1.4 0-2.8.8-3.5 2.1-1.5 2.6-.4 6.4 1.1 8.5.7 1 1.6 2.2 2.7 2.1 1.1 0 1.5-.7 2.8-.7s1.7.7 2.8.7c1.2 0 1.9-1 2.6-2 .8-1.2 1.2-2.4 1.2-2.5-.1 0-2.6-1-2.6-3.4zm-2-6.2c.6-.7 1-1.7.9-2.7-.9 0-2 .6-2.6 1.3-.5.6-1 1.6-.9 2.6 1 .1 2-.5 2.6-1.2z" />
               </svg>
               <span>Apple</span>
-            </button>
+            </button> */}
           </div>
 
           {/* Guest Button */}

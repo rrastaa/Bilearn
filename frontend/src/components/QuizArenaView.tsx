@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  AlertTriangle,
   ArrowLeft,
   ArrowRight,
   CheckCircle2,
@@ -10,6 +11,7 @@ import {
   Edit3,
   Flame,
   Loader2,
+  Pause,
   Quote,
   Send,
   Sparkles,
@@ -37,11 +39,13 @@ import type {
 } from "@/lib/types";
 
 interface QuizArenaViewProps {
+  userId?: string | null;
   quizId: string;
   quizTitle: string;
   questions: QuizQuestion[];
   playConfig: PlayConfig;
   initialSession?: SavedPlaySession | null;
+  isJourneyMode?: boolean;
   onExit: () => void;
   onFinish: (result: {
     score: number;
@@ -102,14 +106,17 @@ function getTimerForQuestion(q: QuizQuestion | undefined, baseSeconds: number): 
 }
 
 export function QuizArenaView({
+  userId,
   quizId,
   quizTitle,
   questions,
   playConfig,
   initialSession,
+  isJourneyMode = false,
   onExit,
   onFinish,
 }: QuizArenaViewProps) {
+  const [exitConfirmOpen, setExitConfirmOpen] = useState(false);
   const [currentIdx, setCurrentIdx] = useState(initialSession?.currentIdx ?? 0);
   const [selectedIdx, setSelectedIdx] = useState<number | null>(null);
   const [answered, setAnswered] = useState(false);
@@ -138,31 +145,43 @@ export function QuizArenaView({
   const isShortAnswer = currentQ?.question_type === "short_answer";
   const isVisual = currentQ ? hasQuestionVisual(currentQ) : false;
 
-  const timerDuration = getTimerForQuestion(currentQ, playConfig.timer_seconds);
-  const [timeLeft, setTimeLeft] = useState(timerDuration);
+  const isTotalTimerMode = playConfig.timer_mode === "total";
+  const timerDuration = isTotalTimerMode
+    ? Math.max(0, playConfig.timer_seconds)
+    : getTimerForQuestion(currentQ, playConfig.timer_seconds);
+  const [timeLeft, setTimeLeft] = useState(() =>
+    isTotalTimerMode && initialSession?.totalTimeLeft !== undefined
+      ? initialSession.totalTimeLeft
+      : timerDuration
+  );
   const questionStartRef = useRef<number>(Date.now());
+  const isTimerPaused = timerDuration > 0 && (answered || gradingEssay);
 
   // Auto-save play session to localStorage after each answered question
   useEffect(() => {
     if (!answered) return;
     const nextIdx = currentIdx + 1;
     if (nextIdx < questions.length) {
-      savePlaySession({
-        quizId,
-        quizTitle,
-        questions,
-        currentIdx: nextIdx,
-        score,
-        streak,
-        maxStreak,
-        answers,
-        playConfig: { ...playConfig, sfx_enabled: sfxOn },
-        updatedAt: new Date().toISOString(),
-      });
+      savePlaySession(
+        {
+          quizId,
+          quizTitle,
+          questions,
+          currentIdx: nextIdx,
+          score,
+          streak,
+          maxStreak,
+          answers,
+          playConfig: { ...playConfig, sfx_enabled: sfxOn },
+          totalTimeLeft: isTotalTimerMode ? timeLeft : undefined,
+          updatedAt: new Date().toISOString(),
+        },
+        userId
+      );
     } else {
-      clearPlaySession(quizId);
+      clearPlaySession(quizId, userId);
     }
-  }, [answered, answers, currentIdx, maxStreak, playConfig, questions, quizId, quizTitle, score, sfxOn, streak]);
+  }, [answered, answers, currentIdx, isTotalTimerMode, maxStreak, playConfig, questions, quizId, quizTitle, score, sfxOn, streak, timeLeft, userId]);
 
   const computeEssayPoints = useCallback(
     (scorePct: number, prevStreak: number, remainingSec: number) => {
@@ -518,12 +537,15 @@ export function QuizArenaView({
     setShortInput("");
     setShortCorrect(false);
     setShortNote(null);
-    setTimeLeft(getTimerForQuestion(nextQ, playConfig.timer_seconds));
+    if (!isTotalTimerMode) {
+      setTimeLeft(getTimerForQuestion(nextQ, playConfig.timer_seconds));
+    }
     questionStartRef.current = Date.now();
   }, [
     answered,
     answers,
     currentIdx,
+    isTotalTimerMode,
     maxStreak,
     onFinish,
     playConfig.timer_seconds,
@@ -536,6 +558,30 @@ export function QuizArenaView({
   useEffect(() => {
     if (timerDuration <= 0 || answered || gradingEssay) return;
     if (timeLeft <= 0) {
+      if (isTotalTimerMode) {
+        const answeredIds = new Set(answers.map((a) => a.question_id));
+        const remainingTimeoutAnswers = questions
+          .slice(currentIdx)
+          .filter((q) => !answeredIds.has(q.id))
+          .map((q) => ({
+            question_id: q.id,
+            selected_index: null,
+            correct_index: q.correct_index ?? 0,
+            is_correct: false,
+            time_spent_ms: 0,
+            points_earned: 0,
+          }));
+        const finalAnswers = [...answers, ...remainingTimeoutAnswers];
+        clearPlaySession(quizId, userId);
+        onFinish({
+          score,
+          correctCount: finalAnswers.filter((a) => a.is_correct).length,
+          totalCount: questions.length,
+          maxStreak,
+          answers: finalAnswers,
+        });
+        return;
+      }
       if (isEssay) {
         submitEssay(false);
       } else if (isShortAnswer) {
@@ -555,7 +601,27 @@ export function QuizArenaView({
       });
     }, 1000);
     return () => clearTimeout(id);
-  }, [timerDuration, timeLeft, answered, gradingEssay, isEssay, isShortAnswer, submitAnswer, submitEssay, submitShortAnswer, sfxOn]);
+  }, [
+    answers,
+    answered,
+    currentIdx,
+    gradingEssay,
+    isEssay,
+    isShortAnswer,
+    isTotalTimerMode,
+    maxStreak,
+    onFinish,
+    questions,
+    quizId,
+    score,
+    sfxOn,
+    submitAnswer,
+    submitEssay,
+    submitShortAnswer,
+    timeLeft,
+    timerDuration,
+    userId,
+  ]);
 
   // Keyboard shortcuts: 1-4 for MCQ/TF, Enter/Space to continue after answered
   useEffect(() => {
@@ -601,7 +667,13 @@ export function QuizArenaView({
           <div className="flex items-center gap-2.5 min-w-0">
             <button
               type="button"
-              onClick={onExit}
+              onClick={() => {
+                if (isJourneyMode) {
+                  setExitConfirmOpen(true);
+                } else {
+                  onExit();
+                }
+              }}
               className="p-2 rounded-xl border border-slate-200 dark:border-slate-700 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer shrink-0"
               title="Keluar arena"
             >
@@ -637,14 +709,38 @@ export function QuizArenaView({
           <div className="flex items-center gap-1.5 sm:gap-2.5">
             {timerDuration > 0 && (
               <div
-                className={`inline-flex items-center gap-1 px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-xl font-bold text-xs sm:text-sm ${
-                  timeLeft <= 5 && !answered
-                    ? "bg-rose-500/20 text-rose-500 animate-pulse"
-                    : "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200"
+                title={
+                  isTimerPaused
+                    ? "Timer dijeda saat melihat pembahasan / penilaian"
+                    : isTotalTimerMode
+                      ? "Timer Menyeluruh (1 Kuis/Stage)"
+                      : "Timer per Soal"
+                }
+                className={`inline-flex items-center gap-1.5 px-2.5 py-1 sm:px-3 sm:py-1.5 rounded-xl font-bold text-xs sm:text-sm transition-all ${
+                  isTimerPaused
+                    ? "bg-amber-500/20 text-amber-600 dark:text-amber-300 ring-2 ring-amber-400/50 animate-pulse"
+                    : timeLeft <= (isTotalTimerMode ? 10 : 5)
+                      ? "bg-rose-500/20 text-rose-500 animate-pulse"
+                      : isTotalTimerMode
+                        ? "bg-indigo-500/15 text-indigo-600 dark:text-indigo-300"
+                        : "bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200"
                 }`}
               >
-                <Clock className="w-3.5 h-3.5 sm:w-4 sm:h-4" />
-                <span>{timeLeft}s</span>
+                {isTimerPaused ? (
+                  <Pause className="w-3.5 h-3.5 sm:w-4 sm:h-4 animate-bounce" />
+                ) : (
+                  <Clock className="w-3.5 h-3.5 sm:w-4 sm:h-4 animate-[spin_6s_linear_infinite]" />
+                )}
+                <span>
+                  {timeLeft >= 60
+                    ? `${Math.floor(timeLeft / 60)}:${String(timeLeft % 60).padStart(2, "0")}`
+                    : `${timeLeft}s`}
+                </span>
+                {isTimerPaused && (
+                  <span className="hidden sm:inline text-[10px] font-black uppercase tracking-wider opacity-90">
+                    Jeda
+                  </span>
+                )}
               </div>
             )}
 
@@ -1049,6 +1145,51 @@ export function QuizArenaView({
             </span>
             <ArrowRight className="w-5 h-5" />
           </button>
+        </div>
+      )}
+      {/* Journey Stage Exit Confirmation Modal */}
+      {exitConfirmOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setExitConfirmOpen(false)}
+        >
+          <div
+            className="w-full max-w-sm card-surface rounded-3xl p-5 sm:p-6 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-12 h-12 rounded-2xl bg-amber-500/15 text-amber-500 flex items-center justify-center">
+              <AlertTriangle className="w-6 h-6" />
+            </div>
+            <div className="space-y-1">
+              <h3 className="text-base font-black text-slate-900 dark:text-white">
+                Tinggalkan Stage?
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                Yakin ingin keluar dan kembali ke Peta Journey yang sedang dikerjakan?
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setExitConfirmOpen(false)}
+                className="btn-pill-soft h-10 text-xs font-extrabold cursor-pointer"
+              >
+                Tidak
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setExitConfirmOpen(false);
+                  onExit();
+                }}
+                className="btn-pill-amber h-10 text-xs font-extrabold cursor-pointer"
+              >
+                Ya, Tinggalkan
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

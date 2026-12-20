@@ -136,7 +136,6 @@ async def login(payload: LoginRequest, db: AsyncSession = Depends(get_db)):
     if not user or not verify_password(payload.password, user.password_hash):
         raise HTTPException(status_code=401, detail="Email atau password salah.")
 
-    await claim_legacy_and_guest_data(db, user.id, payload.guest_id)
     token = await _create_persistent_session(db, user.id)
     await db.commit()
     return AuthResponse(token=token, user=_to_user_out(user))
@@ -225,10 +224,12 @@ async def oauth_login(
 
     res = await db.execute(
         select(UserDB).where(
-            (UserDB.provider_sub == sub) | (UserDB.email == email_clean if email_clean else False)
+            (UserDB.provider_sub == sub if sub else False)
+            | (UserDB.email == email_clean if email_clean else False)
         )
     )
     user = res.scalar_one_or_none()
+    is_new_user = user is None
     if not user:
         user = UserDB(
             id=f"usr_{uuid.uuid4().hex[:16]}",
@@ -244,7 +245,8 @@ async def oauth_login(
         if avatar and not user.avatar_url:
             user.avatar_url = avatar
 
-    await claim_legacy_and_guest_data(db, user.id, payload.guest_id)
+    if is_new_user:
+        await claim_legacy_and_guest_data(db, user.id, payload.guest_id)
     token = await _create_persistent_session(db, user.id)
     await db.commit()
     await db.refresh(user)
