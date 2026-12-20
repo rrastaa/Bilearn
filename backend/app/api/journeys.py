@@ -9,6 +9,7 @@ from sqlalchemy.orm import selectinload
 
 from app.api.quizzes import _row_to_quiz_set
 from app.api.settings import load_app_settings
+from app.core.auth import get_current_user_id
 from app.core.database import get_db
 from app.models.db_models import JourneyDB, JourneyStageDB, QuizAttemptDB, QuizSetDB
 from app.models.schemas import (
@@ -88,12 +89,16 @@ def _journey_to_summary(j: JourneyDB) -> JourneySummary:
 
 
 @router.get("", response_model=list[JourneySummary])
-async def list_journeys(db: AsyncSession = Depends(get_db)):
-    res = await db.execute(
-        select(JourneyDB)
-        .options(selectinload(JourneyDB.stages))
-        .order_by(desc(JourneyDB.updated_at))
-    )
+async def list_journeys(
+    user_id: str | None = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    stmt = select(JourneyDB).options(selectinload(JourneyDB.stages))
+    if user_id:
+        stmt = stmt.where(JourneyDB.user_id == user_id)
+    else:
+        stmt = stmt.where(JourneyDB.user_id.is_(None))
+    res = await db.execute(stmt.order_by(desc(JourneyDB.updated_at)))
     rows = res.scalars().all()
     return [_journey_to_summary(j) for j in rows]
 
@@ -122,10 +127,14 @@ async def delete_journey(journey_id: str, db: AsyncSession = Depends(get_db)):
 
 
 @router.post("", response_model=Journey)
-async def create_journey(req: CreateJourneyRequest, db: AsyncSession = Depends(get_db)):
+async def create_journey(
+    req: CreateJourneyRequest,
+    user_id: str | None = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
     if not req.source_text.strip():
         raise HTTPException(status_code=400, detail="Materi tidak boleh kosong.")
-    settings = await load_app_settings(db)
+    settings = await load_app_settings(db, user_id)
     try:
         planned = await plan_journey_stages(req, settings)
     except Exception as exc:
@@ -139,6 +148,7 @@ async def create_journey(req: CreateJourneyRequest, db: AsyncSession = Depends(g
 
     journey_row = JourneyDB(
         id=journey_id,
+        user_id=user_id,
         title=planned["title"],
         summary=planned["summary"],
         source_mode=req.source_mode,
@@ -184,6 +194,7 @@ async def create_journey(req: CreateJourneyRequest, db: AsyncSession = Depends(g
 async def start_journey_stage(
     journey_id: str,
     stage_id: str,
+    user_id: str | None = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
     res = await db.execute(
@@ -238,6 +249,7 @@ async def start_journey_stage(
     quiz_id = uuid.uuid4().hex
     quiz_row = QuizSetDB(
         id=quiz_id,
+        user_id=journey.user_id or user_id,
         title=f"{journey.title} — Stage {stage.stage_order}: {stage.title}",
         source_mode=journey.source_mode,
         source_summary=stage.summary or "",

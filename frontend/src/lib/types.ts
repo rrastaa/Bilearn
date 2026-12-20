@@ -25,6 +25,7 @@ export interface SourceSection {
 export interface ParsedDocumentResult {
   combined_text: string;
   char_count: number;
+  total_pages?: number;
   file_names: string[];
   source_sections?: SourceSection[];
   pdf_images: ExtractedImage[];
@@ -234,4 +235,26 @@ export interface JourneySummary {
   next_stage_title: string;
   created_at: string;
   updated_at: string;
+}
+
+export interface AuthUser {
+  id: string;
+  email?: string | null;
+  display_name: string;
+  provider: "email" | "google" | "apple" | "guest" | string;
+  avatar_url?: string | null;
+  is_guest: boolean;
+}
+
+export interface AuthResponse {
+  token: string;
+  user: AuthUser;
+}
+
+export interface AuthProvidersConfig {
+  google_configured: boolean;
+  apple_configured: boolean;
+  google_client_id?: string;
+  apple_client_id?: string;
+  supabase_url?: string;
 }

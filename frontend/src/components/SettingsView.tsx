@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  ArrowLeft,
   CheckCircle2,
   CheckSquare,
   ChevronDown,
@@ -42,6 +43,7 @@ interface SettingsViewProps {
   darkMode: boolean;
   onToggleTheme: (nextDark: boolean) => void;
   onSettingsSaved: (next: AppSettings) => void;
+  onBack?: () => void;
 }
 
 function ToggleRow({
@@ -85,6 +87,7 @@ export function SettingsView({
   darkMode,
   onToggleTheme,
   onSettingsSaved,
+  onBack,
 }: SettingsViewProps) {
   const [form, setForm] = useState<AppSettings>(settings);
   const [catalog, setCatalog] = useState<ProvidersResponse | null>(null);
@@ -170,8 +173,17 @@ export function SettingsView({
     <div className="max-w-2xl mx-auto space-y-5 pb-20">
       {/* Header */}
       <div>
+        {onBack && (
+          <button
+            type="button"
+            onClick={onBack}
+            className="inline-flex items-center gap-1.5 text-xs font-extrabold text-slate-500 hover:text-[#6949FF] transition cursor-pointer mb-2"
+          >
+            <ArrowLeft className="w-3.5 h-3.5" />
+            <span>Kembali ke Akun</span>
+          </button>
+        )}
         <h1 className="text-2xl sm:text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2">
-
           <span>Pengaturan</span>
         </h1>
         <p className="text-sm sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">

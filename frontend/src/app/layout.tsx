@@ -14,7 +14,7 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
-  title: "ByLearnly — AI Quiz Arena & Study Sheet",
+  title: "Bilearn — AI Quiz Arena & Study Sheet",
   description:
     "Ubah PDF, DOCX, PPTX, Excel, dan catatan materi menjadi kuis interaktif ala Kahoot dengan KaTeX, grafik matplotlib, SVG, dan Auto-Plan 100% materi.",
 };

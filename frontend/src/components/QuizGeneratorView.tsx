@@ -26,6 +26,7 @@ import {
   StopCircle,
   Trash2,
   Upload,
+  X,
 } from "lucide-react";
 import {
   createJourney,
@@ -97,6 +98,9 @@ const QUICK_CHIPS = [
   "Fokus konsep penting & pengecoh realistis",
 ];
 
+const AUTO_JOURNEY_CHAR_LIMIT = 25000;
+const AUTO_JOURNEY_PAGE_LIMIT = 15;
+
 type WizardStep = 1 | 2 | 3 | 4;
 
 export function QuizGeneratorView({
@@ -116,11 +120,13 @@ export function QuizGeneratorView({
   const [pastedText, setPastedText] = useState("");
   const [files, setFiles] = useState<File[]>([]);
   const [parsedText, setParsedText] = useState("");
+  const [parsedPages, setParsedPages] = useState<number>(0);
   const [parsedFileSections, setParsedFileSections] = useState<SourceSection[]>([]);
   const [pdfImages, setPdfImages] = useState<ExtractedImage[]>([]);
   const [parseWarnings, setParseWarnings] = useState<string[]>([]);
   const [parsing, setParsing] = useState(false);
   const [isDragging, setIsDragging] = useState(false);
+  const [journeyVerifyOpen, setJourneyVerifyOpen] = useState(false);
 
   // Step 3: Quiz / Journey details
   const [title, setTitle] = useState("");
@@ -262,6 +268,7 @@ export function QuizGeneratorView({
     setFiles(nextFiles);
     if (nextFiles.length === 0) {
       setParsedText("");
+      setParsedPages(0);
       setParsedFileSections([]);
       setPdfImages([]);
       setParseWarnings([]);
@@ -278,6 +285,7 @@ export function QuizGeneratorView({
       // Parse only uploaded files so pastedText stays dynamically synced as its own section
       const res = await parseDocuments(targetFiles, "");
       setParsedText(res.combined_text);
+      setParsedPages(res.total_pages || 0);
       setParsedFileSections(res.source_sections || []);
       setPdfImages(res.pdf_images);
       setParseWarnings(res.warnings);
@@ -313,8 +321,16 @@ export function QuizGeneratorView({
 
   const handleNextToStep3 = () => {
     setError(null);
-    if (!getEffectiveSourceText()) {
+    const effective = getEffectiveSourceText();
+    if (!effective) {
       setError("Upload minimal 1 dokumen atau tempel teks materi terlebih dahulu.");
+      return;
+    }
+    if (
+      createMode === "quiz" &&
+      (effective.length > AUTO_JOURNEY_CHAR_LIMIT || parsedPages > AUTO_JOURNEY_PAGE_LIMIT)
+    ) {
+      setJourneyVerifyOpen(true);
       return;
     }
     setStep(3);
@@ -1101,6 +1117,7 @@ export function QuizGeneratorView({
               {charCount > 0 && (
                 <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 inline-flex items-center gap-1">
                   <CheckCircle2 className="w-3.5 h-3.5" />
+                  {parsedPages > 0 ? `${parsedPages} halaman · ` : ""}
                   {charCount.toLocaleString("id-ID")} karakter siap
                 </span>
               )}
@@ -1731,6 +1748,76 @@ export function QuizGeneratorView({
               </button>
             </div>
           )}
+        </div>
+      )}
+
+      {/* Auto-Journey Verification Pop-up when material exceeds threshold */}
+      {journeyVerifyOpen && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4"
+        >
+          <div className="w-full max-w-md rounded-3xl border border-[#ECECF6] dark:border-[#2B2944] bg-white dark:bg-[#1B1A2E] p-6 shadow-2xl space-y-5 animate-in fade-in zoom-in-95 duration-150">
+            <div className="flex items-start justify-between gap-3">
+              <div className="w-12 h-12 rounded-2xl bg-amber-500/15 text-amber-500 flex items-center justify-center shrink-0">
+                <Compass className="w-6 h-6" />
+              </div>
+              <button
+                type="button"
+                onClick={() => setJourneyVerifyOpen(false)}
+                className="p-1.5 rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                aria-label="Tutup"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <div className="space-y-2">
+              <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-300">
+                Materi Cukup Panjang
+              </span>
+              <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white leading-snug">
+                Disarankan pindah ke Mode Journey
+              </h2>
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                Materimu berisi{" "}
+                <strong className="text-slate-900 dark:text-white">
+                  {parsedPages > 0 ? `${parsedPages} halaman` : ""}
+                  {parsedPages > 0 && charCount > 0 ? " & " : ""}
+                  {charCount.toLocaleString("id-ID")} karakter
+                </strong>{" "}
+                (melebihi batas ideal kuis tunggal {AUTO_JOURNEY_PAGE_LIMIT} halaman /{" "}
+                {AUTO_JOURNEY_CHAR_LIMIT.toLocaleString("id-ID")} karakter). Dengan{" "}
+                <strong>Mode Journey</strong>, materi otomatis dipecah jadi beberapa Stage bertahap agar lebih mudah dipahami.
+              </p>
+            </div>
+
+            <div className="flex flex-col gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setCreateMode("journey");
+                  setJourneyVerifyOpen(false);
+                  setStep(3);
+                }}
+                className="btn-pill-amber w-full h-11 inline-flex items-center justify-center gap-2 text-sm font-extrabold cursor-pointer"
+              >
+                <Compass className="w-4 h-4" />
+                <span>Ya, Gunakan Mode Journey</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setJourneyVerifyOpen(false);
+                  setStep(3);
+                }}
+                className="btn-pill-soft w-full h-11 inline-flex items-center justify-center gap-2 text-xs font-extrabold cursor-pointer"
+              >
+                <span>Tetap Lanjut Mode Kuis</span>
+              </button>
+            </div>
+          </div>
         </div>
       )}
     </div>

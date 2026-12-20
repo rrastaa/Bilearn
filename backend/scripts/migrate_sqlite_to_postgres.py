@@ -1,6 +1,6 @@
 """
 Optional one-shot migration script: copies existing quizzes, attempts, and settings
-from local SQLite (bylearnly.db) into the PostgreSQL DATABASE_URL in backend/.env.
+from local SQLite (noobi.db) into the PostgreSQL DATABASE_URL in backend/.env.
 
 Usage:
     cd /Users/admin/bylearnly/backend
@@ -39,7 +39,7 @@ async def migrate():
         print(f"Saat ini: {DATABASE_URL}")
         return
 
-    sqlite_path = BACKEND_DIR / "bylearnly.db"
+    sqlite_path = BACKEND_DIR / "noobi.db"
     if not sqlite_path.exists():
         print(f"Tidak menemukan file SQLite lokal di {sqlite_path}.")
         return

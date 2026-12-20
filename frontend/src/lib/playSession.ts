@@ -1,6 +1,6 @@
 import type { AttemptAnswer, PlayConfig, QuizQuestion } from "./types";
 
-const PREFIX = "bylearnly_play_session_";
+const PREFIX = "bilearn_play_session_";
 
 export interface SavedPlaySession {
   quizId: string;

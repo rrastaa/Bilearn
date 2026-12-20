@@ -1,6 +1,9 @@
 import type {
   AppSettings,
   AttemptAnswer,
+  AuthProvidersConfig,
+  AuthResponse,
+  AuthUser,
   DashboardStats,
   Difficulty,
   ExtractedImage,
@@ -34,6 +37,161 @@ export function getApiBase(): string {
 
 export const API_BASE = getApiBase();
 
+const AUTH_TOKEN_KEY = "bilearn_auth_token";
+const GUEST_ID_KEY = "bilearn_guest_id";
+
+export function getAuthToken(): string | null {
+  if (typeof window === "undefined") return null;
+  return localStorage.getItem(AUTH_TOKEN_KEY);
+}
+
+export function setAuthToken(token: string | null): void {
+  if (typeof window === "undefined") return;
+  if (token) {
+    localStorage.setItem(AUTH_TOKEN_KEY, token);
+  } else {
+    localStorage.removeItem(AUTH_TOKEN_KEY);
+  }
+}
+
+export function getSavedGuestId(): string | null {
+  if (typeof window === "undefined") return null;
+  return localStorage.getItem(GUEST_ID_KEY);
+}
+
+export function setSavedGuestId(guestId: string | null): void {
+  if (typeof window === "undefined") return;
+  if (guestId) {
+    localStorage.setItem(GUEST_ID_KEY, guestId);
+  } else {
+    localStorage.removeItem(GUEST_ID_KEY);
+  }
+}
+
+export function getAuthHeaders(extra?: HeadersInit): Record<string, string> {
+  const headers: Record<string, string> = {};
+  if (extra) {
+    const h = new Headers(extra);
+    h.forEach((v, k) => {
+      headers[k] = v;
+    });
+  }
+  const token = getAuthToken();
+  if (token) {
+    headers["Authorization"] = `Bearer ${token}`;
+  }
+  const guestId = getSavedGuestId();
+  if (guestId) {
+    headers["X-Guest-Id"] = guestId;
+  }
+  return headers;
+}
+
+function authFetch(url: string, init: RequestInit = {}): Promise<Response> {
+  return fetch(url, {
+    ...init,
+    headers: getAuthHeaders(init.headers),
+  });
+}
+
+export async function getAuthProviders(): Promise<AuthProvidersConfig> {
+  const res = await authFetch(`${getApiBase()}/api/auth/providers`);
+  return handleJson<AuthProvidersConfig>(res);
+}
+
+export async function getMe(): Promise<AuthUser> {
+  const res = await authFetch(`${getApiBase()}/api/auth/me`);
+  return handleJson<AuthUser>(res);
+}
+
+export async function updateProfile(payload: {
+  display_name?: string;
+  email?: string;
+  current_password?: string;
+  new_password?: string;
+}): Promise<AuthUser> {
+  const res = await authFetch(`${getApiBase()}/api/auth/me`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return handleJson<AuthUser>(res);
+}
+
+export async function registerAccount(payload: {
+  email: string;
+  display_name: string;
+  password: string;
+}): Promise<AuthResponse> {
+  const guestId = getSavedGuestId();
+  const res = await authFetch(`${getApiBase()}/api/auth/register`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...payload, guest_id: guestId || undefined }),
+  });
+  const data = await handleJson<AuthResponse>(res);
+  setAuthToken(data.token);
+  setSavedGuestId(null);
+  return data;
+}
+
+export async function loginAccount(payload: {
+  email: string;
+  password: string;
+}): Promise<AuthResponse> {
+  const guestId = getSavedGuestId();
+  const res = await authFetch(`${getApiBase()}/api/auth/login`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...payload, guest_id: guestId || undefined }),
+  });
+  const data = await handleJson<AuthResponse>(res);
+  setAuthToken(data.token);
+  setSavedGuestId(null);
+  return data;
+}
+
+export async function loginGuest(displayName?: string): Promise<AuthResponse> {
+  const existingGuestId = getSavedGuestId();
+  const res = await authFetch(`${getApiBase()}/api/auth/guest`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      guest_id: existingGuestId || undefined,
+      display_name: displayName,
+    }),
+  });
+  const data = await handleJson<AuthResponse>(res);
+  setAuthToken(data.token);
+  setSavedGuestId(data.user.id);
+  return data;
+}
+
+export async function loginOAuth(
+  provider: "google" | "apple",
+  payload: { id_token?: string; access_token?: string }
+): Promise<AuthResponse> {
+  const guestId = getSavedGuestId();
+  const res = await authFetch(`${getApiBase()}/api/auth/oauth/${provider}`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ ...payload, guest_id: guestId || undefined }),
+  });
+  const data = await handleJson<AuthResponse>(res);
+  setAuthToken(data.token);
+  setSavedGuestId(null);
+  return data;
+}
+
+export async function logoutAccount(): Promise<void> {
+  try {
+    await authFetch(`${getApiBase()}/api/auth/logout`, { method: "POST" });
+  } catch {
+    // ignore network error on logout
+  }
+  setAuthToken(null);
+}
+
 export function resolveAssetUrl(url?: string | null): string | null {
   if (!url) return null;
   if (url.startsWith("http://") || url.startsWith("https://") || url.startsWith("data:")) {
@@ -66,7 +224,7 @@ export async function parseDocuments(
   }
   form.append("pasted_text", pastedText);
 
-  const res = await fetch(`${getApiBase()}/api/documents/parse`, {
+  const res = await authFetch(`${getApiBase()}/api/documents/parse`, {
     method: "POST",
     body: form,
   });
@@ -84,7 +242,7 @@ export async function planBlueprint(payload: {
   custom_instructions: string;
   pdf_images: ExtractedImage[];
 }): Promise<QuizBlueprint> {
-  const res = await fetch(`${getApiBase()}/api/quizzes/blueprint`, {
+  const res = await authFetch(`${getApiBase()}/api/quizzes/blueprint`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -99,7 +257,7 @@ export async function gradeEssayAnswer(payload: {
   rubric_points: string[];
   source_excerpt?: string | null;
 }): Promise<GradeEssayResponse> {
-  const res = await fetch(`${getApiBase()}/api/quizzes/grade-essay`, {
+  const res = await authFetch(`${getApiBase()}/api/quizzes/grade-essay`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -140,7 +298,7 @@ export async function streamGenerateQuiz(
   },
   signal?: AbortSignal
 ): Promise<void> {
-  const res = await fetch(`${getApiBase()}/api/quizzes/generate`, {
+  const res = await authFetch(`${getApiBase()}/api/quizzes/generate`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -205,7 +363,7 @@ export async function savePartialQuiz(payload: {
   question_type: QuestionTypeMode;
   questions: QuizQuestion[];
 }): Promise<QuizSet> {
-  const res = await fetch(`${getApiBase()}/api/quizzes/save-partial`, {
+  const res = await authFetch(`${getApiBase()}/api/quizzes/save-partial`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -214,22 +372,22 @@ export async function savePartialQuiz(payload: {
 }
 
 export async function listQuizzes(): Promise<QuizSetSummary[]> {
-  const res = await fetch(`${getApiBase()}/api/quizzes`);
+  const res = await authFetch(`${getApiBase()}/api/quizzes`);
   return handleJson<QuizSetSummary[]>(res);
 }
 
 export async function getDashboardStats(): Promise<DashboardStats> {
-  const res = await fetch(`${getApiBase()}/api/quizzes/stats`);
+  const res = await authFetch(`${getApiBase()}/api/quizzes/stats`);
   return handleJson<DashboardStats>(res);
 }
 
 export async function getQuiz(quizId: string): Promise<QuizSet> {
-  const res = await fetch(`${getApiBase()}/api/quizzes/${quizId}`);
+  const res = await authFetch(`${getApiBase()}/api/quizzes/${quizId}`);
   return handleJson<QuizSet>(res);
 }
 
 export async function deleteQuiz(quizId: string): Promise<void> {
-  const res = await fetch(`${getApiBase()}/api/quizzes/${quizId}`, {
+  const res = await authFetch(`${getApiBase()}/api/quizzes/${quizId}`, {
     method: "DELETE",
   });
   await handleJson(res);
@@ -245,7 +403,7 @@ export async function recordAttempt(
     answers: AttemptAnswer[];
   }
 ): Promise<QuizAttempt> {
-  const res = await fetch(`${getApiBase()}/api/quizzes/${quizId}/attempts`, {
+  const res = await authFetch(`${getApiBase()}/api/quizzes/${quizId}/attempts`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -254,12 +412,12 @@ export async function recordAttempt(
 }
 
 export async function getSettings(): Promise<AppSettings> {
-  const res = await fetch(`${getApiBase()}/api/settings`);
+  const res = await authFetch(`${getApiBase()}/api/settings`);
   return handleJson<AppSettings>(res);
 }
 
 export async function updateSettings(settings: AppSettings): Promise<AppSettings> {
-  const res = await fetch(`${getApiBase()}/api/settings`, {
+  const res = await authFetch(`${getApiBase()}/api/settings`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(settings),
@@ -268,22 +426,22 @@ export async function updateSettings(settings: AppSettings): Promise<AppSettings
 }
 
 export async function getProviders(): Promise<ProvidersResponse> {
-  const res = await fetch(`${getApiBase()}/api/settings/providers`);
+  const res = await authFetch(`${getApiBase()}/api/settings/providers`);
   return handleJson<ProvidersResponse>(res);
 }
 
 export async function listJourneys(): Promise<JourneySummary[]> {
-  const res = await fetch(`${getApiBase()}/api/journeys`);
+  const res = await authFetch(`${getApiBase()}/api/journeys`);
   return handleJson<JourneySummary[]>(res);
 }
 
 export async function getJourney(journeyId: string): Promise<Journey> {
-  const res = await fetch(`${getApiBase()}/api/journeys/${journeyId}`);
+  const res = await authFetch(`${getApiBase()}/api/journeys/${journeyId}`);
   return handleJson<Journey>(res);
 }
 
 export async function deleteJourney(journeyId: string): Promise<void> {
-  const res = await fetch(`${getApiBase()}/api/journeys/${journeyId}`, {
+  const res = await authFetch(`${getApiBase()}/api/journeys/${journeyId}`, {
     method: "DELETE",
   });
   await handleJson(res);
@@ -302,7 +460,7 @@ export async function createJourney(payload: {
   custom_instructions: string;
   pdf_images: ExtractedImage[];
 }): Promise<Journey> {
-  const res = await fetch(`${getApiBase()}/api/journeys`, {
+  const res = await authFetch(`${getApiBase()}/api/journeys`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
@@ -314,7 +472,7 @@ export async function startJourneyStage(
   journeyId: string,
   stageId: string
 ): Promise<QuizSet> {
-  const res = await fetch(
+  const res = await authFetch(
     `${getApiBase()}/api/journeys/${journeyId}/stages/${stageId}/start`,
     { method: "POST" }
   );
@@ -332,7 +490,7 @@ export async function completeJourneyStage(
     answers: AttemptAnswer[];
   }
 ): Promise<Journey> {
-  const res = await fetch(
+  const res = await authFetch(
     `${getApiBase()}/api/journeys/${journeyId}/stages/${stageId}/complete`,
     {
       method: "POST",

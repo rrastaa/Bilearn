@@ -52,7 +52,7 @@ interface QuizArenaViewProps {
   }) => void;
 }
 
-// Rich, vibrant ByLearnly 4-color solid-fill palette (non-pale, high contrast)
+// Rich, vibrant Bilearn 4-color solid-fill palette (non-pale, high contrast)
 const OPTION_STYLES = [
   {
     letter: "A",

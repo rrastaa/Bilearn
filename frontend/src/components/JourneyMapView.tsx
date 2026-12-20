@@ -217,17 +217,29 @@ export function JourneyMapView({
           let puckClasses =
             "bg-slate-200 dark:bg-[#272542] text-slate-500 dark:text-slate-400";
           let puckLip = "#171629";
-          if (isArmed) {
+          if (isBoss) {
+            if (isCompleted) {
+              puckClasses = "bg-[#F59E0B] text-slate-950";
+              puckLip = "#B45309";
+            } else if (isArmed) {
+              puckClasses = "bg-[#DC2626] text-white";
+              puckLip = "#991B1B";
+            } else if (isUnlocked) {
+              puckClasses = "bg-[#E11D48] text-white";
+              puckLip = "#9F1239";
+            } else {
+              puckClasses = "bg-[#5C1929] text-rose-200/80";
+              puckLip = "#380D18";
+            }
+          } else if (isArmed) {
             puckClasses = "bg-[#1F9D6B] text-white";
             puckLip = "#126B48";
           } else if (isCompleted) {
             puckClasses = "bg-[#F59E0B] text-slate-950";
             puckLip = "#B45309";
           } else if (isUnlocked) {
-            puckClasses = isBoss
-              ? "bg-[#E11D48] text-white"
-              : "bg-[#6949FF] text-white";
-            puckLip = isBoss ? "#9F1239" : "#4828D1";
+            puckClasses = "bg-[#6949FF] text-white";
+            puckLip = "#4828D1";
           }
 
           return (
@@ -347,7 +359,7 @@ export function JourneyMapView({
         subtitle={
           infoModalStage
             ? infoModalStage.stage_type === "boss"
-              ? `👑 Boss Stage · Stage ${infoModalStage.stage_order}`
+              ? `Boss Stage · Stage ${infoModalStage.stage_order}`
               : `Stage ${infoModalStage.stage_order} · ~${infoModalStage.question_count} Soal`
             : undefined
         }

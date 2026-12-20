@@ -164,7 +164,7 @@ async def _call_llm_json(
                     model=model,
                     system_instruction=system_instruction,
                     prompt=prompt,
-                    extra_headers={"HTTP-Referer": "http://localhost:3000", "X-Title": "ByLearnly"},
+                    extra_headers={"HTTP-Referer": "http://localhost:3000", "X-Title": "Bilearn"},
                 )
             elif provider == "custom":
                 raw_base = (settings.custom_base_url or CUSTOM_OPENAI_BASE_URL).strip().rstrip("/")

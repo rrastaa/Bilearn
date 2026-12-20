@@ -112,7 +112,7 @@ export function exportQuizMarkdown(
   const a = document.createElement("a");
   a.href = url;
   const safeName = quiz.title.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
-  a.download = `${safeName || "bylearnly-quiz"}.md`;
+  a.download = `${safeName || "bilearn-quiz"}.md`;
   a.click();
   URL.revokeObjectURL(url);
 }

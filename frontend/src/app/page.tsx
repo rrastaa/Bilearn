@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import {
+  ArrowLeft,
   BookOpen,
   CheckCircle2,
   ChevronDown,
@@ -13,12 +14,14 @@ import {
   Moon,
   Play,
   Plus,
-  Settings as SettingsIcon,
   Sparkles,
   Sun,
+  User as UserIcon,
   X,
   Zap,
 } from "lucide-react";
+import { AccountView } from "@/components/AccountView";
+import { AuthGateView } from "@/components/AuthGateView";
 import { DashboardView } from "@/components/DashboardView";
 import { FlashcardView } from "@/components/FlashcardView";
 import { JourneyMapView } from "@/components/JourneyMapView";
@@ -36,13 +39,17 @@ import {
   completeJourneyStage,
   deleteJourney,
   deleteQuiz,
+  getAuthToken,
   getDashboardStats,
   getJourney,
+  getMe,
   getQuiz,
   getSettings,
   listJourneys,
   listQuizzes,
+  logoutAccount,
   recordAttempt,
+  setAuthToken,
 } from "@/lib/api";
 import { balanceQuestionsForPlay } from "@/lib/answerBalancer";
 import {
@@ -55,6 +62,7 @@ import { sfx } from "@/lib/sfx";
 import type {
   AppSettings,
   AttemptAnswer,
+  AuthUser,
   DashboardStats,
   Journey,
   JourneySummary,
@@ -71,6 +79,7 @@ type ViewMode =
   | "library"
   | "journey"
   | "flashcards"
+  | "account"
   | "settings"
   | "arena"
   | "result"
@@ -98,6 +107,9 @@ const DEFAULT_SETTINGS: AppSettings = {
 
 export default function HomePage() {
   const [view, setView] = useState<ViewMode>("dashboard");
+  const [authUser, setAuthUser] = useState<AuthUser | null>(null);
+  const [authReady, setAuthReady] = useState(false);
+  const [authGateVisible, setAuthGateVisible] = useState(false);
   const [darkMode, setDarkMode] = useState(true);
   const [settings, setSettings] = useState<AppSettings>(DEFAULT_SETTINGS);
   const [quizzes, setQuizzes] = useState<QuizSetSummary[]>([]);
@@ -142,10 +154,116 @@ export default function HomePage() {
   });
   const [readyQuiz, setReadyQuiz] = useState<{ quiz: QuizSet; timerSeconds: number } | null>(null);
   const viewRef = useRef<ViewMode>(view);
+  const prevViewRef = useRef<ViewMode>(view);
+  const viewHistoryRef = useRef<ViewMode[]>([]);
+  const skipHistoryPushRef = useRef(false);
+  const [swipeBackOffset, setSwipeBackOffset] = useState(0);
+
   useEffect(() => {
+    const prev = prevViewRef.current;
+    if (prev !== view) {
+      if (skipHistoryPushRef.current) {
+        skipHistoryPushRef.current = false;
+      } else if (prev !== "arena") {
+        const stack = viewHistoryRef.current;
+        if (stack[stack.length - 1] !== prev) {
+          stack.push(prev);
+          if (stack.length > 25) stack.shift();
+        }
+      }
+      prevViewRef.current = view;
+    }
     viewRef.current = view;
     setLibraryMenuOpen(false);
   }, [view]);
+
+  // Left-edge swipe-right gesture to go back to previous page (disabled during Quiz Arena)
+  useEffect(() => {
+    let tracking = false;
+    let decided = false;
+    let startX = 0;
+    let startY = 0;
+    let startTime = 0;
+    let currentDx = 0;
+
+    const reset = () => {
+      tracking = false;
+      decided = false;
+      currentDx = 0;
+      setSwipeBackOffset(0);
+    };
+
+    const onTouchStart = (e: TouchEvent) => {
+      if (viewRef.current === "arena" || e.touches.length !== 1) return;
+      const t = e.touches[0];
+      if (t.clientX > 36) return;
+      tracking = true;
+      decided = false;
+      startX = t.clientX;
+      startY = t.clientY;
+      startTime = Date.now();
+      currentDx = 0;
+    };
+
+    const onTouchMove = (e: TouchEvent) => {
+      if (!tracking || e.touches.length !== 1) return;
+      const t = e.touches[0];
+      const dx = t.clientX - startX;
+      const dy = t.clientY - startY;
+
+      if (!decided) {
+        if (Math.abs(dx) < 8 && Math.abs(dy) < 8) return;
+        if (dx <= 0 || Math.abs(dy) > dx * 0.9) {
+          reset();
+          return;
+        }
+        decided = true;
+      }
+
+      currentDx = Math.max(0, Math.min(130, dx));
+      setSwipeBackOffset(currentDx);
+    };
+
+    const onTouchEnd = () => {
+      if (!tracking) return;
+      const elapsed = Date.now() - startTime;
+      const triggered = decided && (currentDx >= 78 || (currentDx >= 45 && elapsed < 260));
+      reset();
+      if (!triggered) return;
+
+      const stack = viewHistoryRef.current;
+      let target: ViewMode | undefined;
+      while (stack.length > 0) {
+        const candidate = stack.pop();
+        if (candidate && candidate !== viewRef.current && candidate !== "arena") {
+          target = candidate;
+          break;
+        }
+      }
+      if (!target) {
+        if (viewRef.current === "study" || viewRef.current === "journey" || viewRef.current === "result") {
+          target = "library";
+        } else if (viewRef.current !== "dashboard") {
+          target = "dashboard";
+        }
+      }
+      if (target) {
+        skipHistoryPushRef.current = true;
+        setView(target);
+      }
+    };
+
+    document.addEventListener("touchstart", onTouchStart, { passive: true });
+    document.addEventListener("touchmove", onTouchMove, { passive: true });
+    document.addEventListener("touchend", onTouchEnd, { passive: true });
+    document.addEventListener("touchcancel", reset, { passive: true });
+    return () => {
+      document.removeEventListener("touchstart", onTouchStart);
+      document.removeEventListener("touchmove", onTouchMove);
+      document.removeEventListener("touchend", onTouchEnd);
+      document.removeEventListener("touchcancel", reset);
+    };
+  }, []);
 
   // Global tactile button click SFX (respects settings.sfx_enabled)
   const sfxEnabledRef = useRef<boolean>(settings.sfx_enabled);
@@ -156,6 +274,14 @@ export default function HomePage() {
   useEffect(() => {
     const handlePointerDown = (e: PointerEvent) => {
       if (!sfxEnabledRef.current) return;
+      if (
+        viewRef.current === "dashboard" ||
+        viewRef.current === "settings" ||
+        viewRef.current === "account" ||
+        viewRef.current === "create"
+      ) {
+        return;
+      }
       if (e.button !== 0 && e.pointerType === "mouse") return;
       const target = e.target as HTMLElement | null;
       const btn = target?.closest("button, [role='button']") as HTMLElement | null;
@@ -250,7 +376,7 @@ export default function HomePage() {
     }
   }, []);
 
-  useEffect(() => {
+  const loadUserWorkspace = useCallback(async () => {
     getSettings()
       .then((s) => {
         setSettings(s);
@@ -264,6 +390,26 @@ export default function HomePage() {
       .catch(() => {});
     refreshLibrary();
   }, [refreshLibrary]);
+
+  useEffect(() => {
+    const token = getAuthToken();
+    if (!token) {
+      setAuthReady(true);
+      setAuthGateVisible(true);
+      return;
+    }
+    getMe()
+      .then((u) => {
+        setAuthUser(u);
+        setAuthGateVisible(false);
+        loadUserWorkspace();
+      })
+      .catch(() => {
+        setAuthToken(null);
+        setAuthGateVisible(true);
+      })
+      .finally(() => setAuthReady(true));
+  }, [loadUserWorkspace]);
 
   const startArenaWithQuiz = (
     quiz: QuizSet,
@@ -370,6 +516,40 @@ export default function HomePage() {
     }
   };
 
+  if (!authReady) {
+    return (
+      <div className="min-h-screen flex items-center justify-center bg-[#F8F9FE] dark:bg-[#121121]">
+        <div className="flex flex-col items-center gap-3">
+          <div className="w-12 h-12 rounded-2xl bg-[#6949FF] flex items-center justify-center text-white shadow-lg shadow-[#6949FF]/30">
+            <Zap className="w-6 h-6 fill-white animate-pulse" />
+          </div>
+          <span className="text-xs font-extrabold text-slate-500 dark:text-slate-400">
+            Memuat sesi Bilearn...
+          </span>
+        </div>
+      </div>
+    );
+  }
+
+  if (authGateVisible || !authUser) {
+    return (
+      <AuthGateView
+        initialMode={authUser?.is_guest ? "register" : "login"}
+        subtitle={
+          authUser?.is_guest
+            ? "Buat akun atau masuk dengan Google/Apple agar progres Mode Tamu milikmu tersimpan permanen."
+            : undefined
+        }
+        onAuthenticated={(u) => {
+          setAuthUser(u);
+          setAuthGateVisible(false);
+          setView("dashboard");
+          loadUserWorkspace();
+        }}
+      />
+    );
+  }
+
   return (
     <div className="min-h-screen flex flex-col">
       {/* Top Navigation */}
@@ -387,7 +567,7 @@ export default function HomePage() {
             <div className="w-8 h-8 sm:w-9 sm:h-9 rounded-2xl bg-[#6949FF] flex items-center justify-center text-white shadow-md shadow-[#6949FF]/35">
               <Zap className="w-4 h-4 sm:w-5 sm:h-5 fill-white" />
             </div>
-            <span>ByLearnly</span>
+            <span>Bilearn</span>
           </button>
 
           {/* Desktop Navigation Tabs */}
@@ -530,16 +710,16 @@ export default function HomePage() {
                 type="button"
                 onClick={() => {
                   setLibraryMenuOpen(false);
-                  setView("settings");
+                  setView("account");
                 }}
                 className={`inline-flex items-center gap-1.5 px-4 py-2 rounded-full text-sm font-bold transition cursor-pointer ${
-                  !libraryMenuOpen && view === "settings"
+                  !libraryMenuOpen && (view === "account" || view === "settings")
                     ? "bg-[#6949FF] text-white shadow-sm shadow-[#6949FF]/30"
                     : "text-slate-600 dark:text-slate-300 hover:bg-[#6949FF]/10 hover:text-[#6949FF] dark:hover:text-[#B9ABFF]"
                 }`}
               >
-                <SettingsIcon className="w-4 h-4" />
-                <span>Settings</span>
+                <UserIcon className="w-4 h-4" />
+                <span>Akun</span>
               </button>
             </div>
 
@@ -661,11 +841,44 @@ export default function HomePage() {
           />
         )}
 
+        {view === "account" && authUser && (
+          <AccountView
+            user={authUser}
+            settings={settings}
+            darkMode={darkMode}
+            onToggleTheme={applyTheme}
+            onOpenSettings={() => setView("settings")}
+            onUserUpdated={(nextUser) => setAuthUser(nextUser)}
+            onSettingsSaved={(next) => {
+              setSettings(next);
+              setPlayConfig({
+                timer_seconds: next.timer_seconds,
+                speed_scoring: next.speed_scoring,
+                sfx_enabled: next.sfx_enabled,
+                instant_explanation: next.instant_explanation,
+              });
+            }}
+            onSwitchToAuth={() => setAuthGateVisible(true)}
+            onLogout={async () => {
+              await logoutAccount();
+              setAuthUser(null);
+              setQuizzes([]);
+              setJourneys([]);
+              setDashboardStats(null);
+              setActiveJourney(null);
+              setActiveJourneyStage(null);
+              setView("dashboard");
+              setAuthGateVisible(true);
+            }}
+          />
+        )}
+
         {view === "settings" && (
           <SettingsView
             settings={settings}
             darkMode={darkMode}
             onToggleTheme={applyTheme}
+            onBack={() => setView("account")}
             onSettingsSaved={(next) => {
               setSettings(next);
               setPlayConfig({
@@ -870,6 +1083,7 @@ export default function HomePage() {
           <div className="grid grid-cols-5 h-16 items-center">
             <button
               type="button"
+              data-no-sfx
               onClick={() => {
                 setLibraryMenuOpen(false);
                 refreshLibrary();
@@ -887,6 +1101,7 @@ export default function HomePage() {
 
             <button
               type="button"
+              data-no-sfx
               onClick={() => {
                 setLibraryMenuOpen(false);
                 refreshLibrary();
@@ -906,6 +1121,7 @@ export default function HomePage() {
             <div className="flex items-center justify-center">
               <button
                 type="button"
+                data-no-sfx
                 onClick={() => openCreateView()}
                 aria-label="Buat Baru"
                 className={`-mt-6 w-14 h-14 rounded-full bg-[#6949FF] hover:bg-[#775AFF] text-white flex items-center justify-center shadow-[0_6px_18px_rgba(105,73,255,0.5)] border-4 border-[#F8F9FE] dark:border-[#121121] active:scale-95 transition cursor-pointer ${
@@ -918,6 +1134,7 @@ export default function HomePage() {
 
             <button
               type="button"
+              data-no-sfx
               onClick={() => setLibraryMenuOpen((v) => !v)}
               className={`relative flex flex-col items-center justify-center gap-1 text-[11px] font-bold transition cursor-pointer ${
                 view === "library" || view === "study" || view === "journey" || view === "result" || libraryMenuOpen
@@ -938,21 +1155,42 @@ export default function HomePage() {
 
             <button
               type="button"
+              data-no-sfx
               onClick={() => {
                 setLibraryMenuOpen(false);
-                setView("settings");
+                setView("account");
               }}
               className={`flex flex-col items-center justify-center gap-1 text-[11px] font-bold transition cursor-pointer ${
-                !libraryMenuOpen && view === "settings"
+                !libraryMenuOpen && (view === "account" || view === "settings")
                   ? "text-[#6949FF] dark:text-[#9D85FF]"
                   : "text-slate-500 dark:text-slate-400"
               }`}
             >
-              <SettingsIcon className="w-5 h-5" />
-              <span>Settings</span>
+              <UserIcon className="w-5 h-5" />
+              <span>Akun</span>
             </button>
           </div>
         </nav>
+      )}
+
+      {/* Left-edge Swipe-Back Visual Indicator */}
+      {swipeBackOffset > 14 && (
+        <div
+          aria-hidden="true"
+          style={{
+            transform: `translate3d(${Math.min(72, swipeBackOffset * 0.65) - 44}px, -50%, 0) scale(${
+              swipeBackOffset >= 78 ? 1.08 : 0.92
+            })`,
+            opacity: Math.min(1, swipeBackOffset / 55),
+          }}
+          className={`fixed left-0 top-1/2 z-[60] pointer-events-none w-11 h-11 rounded-full flex items-center justify-center shadow-xl border transition-colors duration-100 ${
+            swipeBackOffset >= 78
+              ? "bg-[#6949FF] border-[#8F77FF] text-white"
+              : "bg-white/95 dark:bg-[#1B1A2E]/95 border-[#ECECF6] dark:border-[#2B2944] text-slate-700 dark:text-slate-200"
+          }`}
+        >
+          <ArrowLeft className="w-5 h-5" />
+        </div>
       )}
     </div>
   );

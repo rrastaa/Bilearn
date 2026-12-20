@@ -10,6 +10,7 @@ from sqlalchemy import desc, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.settings import load_app_settings
+from app.core.auth import get_current_user_id, resolve_user_from_request
 from app.core.database import AsyncSessionLocal, get_db
 from app.models.db_models import QuizAttemptDB, QuizSetDB
 from app.models.schemas import (
@@ -72,18 +73,37 @@ def _row_to_summary(row: QuizSetDB) -> QuizSetSummary:
 
 
 @router.get("", response_model=list[QuizSetSummary])
-async def list_quizzes(db: AsyncSession = Depends(get_db)):
-    result = await db.execute(select(QuizSetDB).order_by(desc(QuizSetDB.updated_at)))
+async def list_quizzes(
+    user_id: str | None = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    stmt = select(QuizSetDB)
+    if user_id:
+        stmt = stmt.where(QuizSetDB.user_id == user_id)
+    else:
+        stmt = stmt.where(QuizSetDB.user_id.is_(None))
+    result = await db.execute(stmt.order_by(desc(QuizSetDB.updated_at)))
     rows = result.scalars().all()
     return [_row_to_summary(r) for r in rows]
 
 
 @router.get("/stats", response_model=DashboardStats)
-async def get_dashboard_stats(db: AsyncSession = Depends(get_db)):
-    q_res = await db.execute(select(QuizSetDB).order_by(desc(QuizSetDB.updated_at)))
+async def get_dashboard_stats(
+    user_id: str | None = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    q_stmt = select(QuizSetDB)
+    a_stmt = select(QuizAttemptDB)
+    if user_id:
+        q_stmt = q_stmt.where(QuizSetDB.user_id == user_id)
+        a_stmt = a_stmt.where(QuizAttemptDB.user_id == user_id)
+    else:
+        q_stmt = q_stmt.where(QuizSetDB.user_id.is_(None))
+        a_stmt = a_stmt.where(QuizAttemptDB.user_id.is_(None))
+    q_res = await db.execute(q_stmt.order_by(desc(QuizSetDB.updated_at)))
     quiz_rows = q_res.scalars().all()
 
-    a_res = await db.execute(select(QuizAttemptDB).order_by(desc(QuizAttemptDB.completed_at)))
+    a_res = await db.execute(a_stmt.order_by(desc(QuizAttemptDB.completed_at)))
     attempt_rows = a_res.scalars().all()
 
     total_quizzes = len(quiz_rows)
@@ -157,10 +177,14 @@ async def delete_quiz(quiz_id: str, db: AsyncSession = Depends(get_db)):
 
 
 @router.post("/blueprint", response_model=QuizBlueprint)
-async def create_blueprint(req: BlueprintRequest, db: AsyncSession = Depends(get_db)):
+async def create_blueprint(
+    req: BlueprintRequest,
+    user_id: str | None = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
     if not req.source_text.strip():
         raise HTTPException(status_code=400, detail="Materi tidak boleh kosong.")
-    settings = await load_app_settings(db)
+    settings = await load_app_settings(db, user_id)
     try:
         return await plan_quiz_blueprint(req, settings)
     except Exception as exc:
@@ -170,8 +194,12 @@ async def create_blueprint(req: BlueprintRequest, db: AsyncSession = Depends(get
 
 
 @router.post("/grade-essay", response_model=GradeEssayResponse)
-async def grade_essay(req: GradeEssayRequest, db: AsyncSession = Depends(get_db)):
-    settings = await load_app_settings(db)
+async def grade_essay(
+    req: GradeEssayRequest,
+    user_id: str | None = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    settings = await load_app_settings(db, user_id)
     try:
         return await grade_essay_answer(req, settings)
     except Exception as exc:
@@ -188,7 +216,11 @@ class SavePartialQuizRequest(BaseModel):
 
 
 @router.post("/save-partial", response_model=QuizSet)
-async def save_partial_quiz(req: SavePartialQuizRequest, db: AsyncSession = Depends(get_db)):
+async def save_partial_quiz(
+    req: SavePartialQuizRequest,
+    user_id: str | None = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
     if not req.questions:
         raise HTTPException(status_code=400, detail="Tidak ada soal untuk disimpan.")
     balanced = balance_answer_distribution(req.questions)
@@ -196,6 +228,7 @@ async def save_partial_quiz(req: SavePartialQuizRequest, db: AsyncSession = Depe
     quiz_id = uuid.uuid4().hex
     row = QuizSetDB(
         id=quiz_id,
+        user_id=user_id,
         title=req.title.strip() or "Kuis Latihan",
         source_mode=req.source_mode,
         source_summary=req.source_summary,
@@ -218,7 +251,9 @@ async def generate_quiz_sse(req: GenerateQuizRequest, request: Request):
 
     async def event_stream():
         async with AsyncSessionLocal() as db:
-            settings = await load_app_settings(db)
+            user = await resolve_user_from_request(request, db)
+            stream_user_id = user.id if user else (request.headers.get("X-Guest-Id", "").strip() or None)
+            settings = await load_app_settings(db, stream_user_id)
 
         collected_questions: list[dict] = [q.model_dump() for q in req.existing_questions]
         last_title = req.title or (req.blueprint.suggested_title if req.blueprint else "Kuis Latihan")
@@ -249,6 +284,7 @@ async def generate_quiz_sse(req: GenerateQuizRequest, request: Request):
                     async with AsyncSessionLocal() as db:
                         row = QuizSetDB(
                             id=quiz_id,
+                            user_id=stream_user_id,
                             title=(req.title or ev_data.get("title") or last_title).strip(),
                             source_mode=req.source_mode,
                             source_summary=ev_data.get("summary") or last_summary,
@@ -290,6 +326,7 @@ async def generate_quiz_sse(req: GenerateQuizRequest, request: Request):
 async def create_attempt(
     quiz_id: str,
     payload: CreateAttemptRequest,
+    user_id: str | None = Depends(get_current_user_id),
     db: AsyncSession = Depends(get_db),
 ):
     quiz = await db.get(QuizSetDB, quiz_id)
@@ -300,6 +337,7 @@ async def create_attempt(
     now = datetime.now(timezone.utc)
     attempt_row = QuizAttemptDB(
         id=uuid.uuid4().hex,
+        user_id=user_id,
         quiz_id=quiz_id,
         score=payload.score,
         correct_count=payload.correct_count,

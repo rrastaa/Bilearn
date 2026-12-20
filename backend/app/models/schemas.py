@@ -30,6 +30,7 @@ class SourceSection(BaseModel):
 class ParsedDocumentResult(BaseModel):
     combined_text: str
     char_count: int
+    total_pages: int = 0
     file_names: list[str]
     source_sections: list[SourceSection] = Field(default_factory=list)
     pdf_images: list[ExtractedImage] = Field(default_factory=list)

@@ -61,12 +61,13 @@ def _is_washed_out_watermark(doc: pymupdf.Document, xref: int) -> bool:
         return False
 
 
-def _parse_pdf(data: bytes, filename: str, max_images: int = 24) -> Tuple[str, list[ExtractedImage], list[str]]:
+def _parse_pdf(data: bytes, filename: str, max_images: int = 24) -> Tuple[str, list[ExtractedImage], list[str], int]:
     doc = pymupdf.open(stream=data, filetype="pdf")
     pages_text: list[str] = []
     extracted_images: list[ExtractedImage] = []
     warnings: list[str] = []
     seen_hashes: set[str] = set()
+    num_pages = 0
 
     try:
         num_pages = len(doc)
@@ -188,7 +189,7 @@ def _parse_pdf(data: bytes, filename: str, max_images: int = 24) -> Tuple[str, l
     finally:
         doc.close()
 
-    return "\n\n".join(pages_text), extracted_images, warnings
+    return "\n\n".join(pages_text), extracted_images, warnings, num_pages
 
 
 def _parse_docx(data: bytes, filename: str) -> str:
@@ -209,9 +210,10 @@ def _parse_docx(data: bytes, filename: str) -> str:
     return "\n\n".join(parts)
 
 
-def _parse_pptx(data: bytes, filename: str) -> str:
+def _parse_pptx(data: bytes, filename: str) -> Tuple[str, int]:
     prs = Presentation(io.BytesIO(data))
     slides_text: list[str] = []
+    slide_count = len(prs.slides)
     for idx, slide in enumerate(prs.slides, start=1):
         items: list[str] = []
         for shape in slide.shapes:
@@ -230,7 +232,7 @@ def _parse_pptx(data: bytes, filename: str) -> str:
                 items.append(f"[Catatan Slide]: {notes}")
         if items:
             slides_text.append(f"--- {filename} (Slide {idx}) ---\n" + "\n".join(items))
-    return "\n\n".join(slides_text)
+    return "\n\n".join(slides_text), slide_count
 
 
 def _parse_csv(data: bytes, filename: str) -> str:
@@ -271,6 +273,7 @@ def parse_uploaded_files(
     file_names: list[str] = []
     all_images: list[ExtractedImage] = []
     warnings: list[str] = []
+    total_pages = 0
 
     if pasted_text and pasted_text.strip():
         clean_paste = pasted_text.strip()
@@ -289,14 +292,17 @@ def parse_uploaded_files(
         try:
             extracted_text = ""
             if ext == ".pdf":
-                text, imgs, pdf_warns = _parse_pdf(data, filename)
+                text, imgs, pdf_warns, num_pages = _parse_pdf(data, filename)
                 extracted_text = text
+                total_pages += num_pages
                 all_images.extend(imgs)
                 warnings.extend(pdf_warns)
             elif ext == ".docx":
                 extracted_text = _parse_docx(data, filename)
             elif ext == ".pptx":
-                extracted_text = _parse_pptx(data, filename)
+                text, slide_count = _parse_pptx(data, filename)
+                extracted_text = text
+                total_pages += slide_count
             elif ext == ".xlsx":
                 extracted_text = _parse_xlsx(data, filename)
             elif ext == ".csv":
@@ -319,6 +325,7 @@ def parse_uploaded_files(
     return ParsedDocumentResult(
         combined_text=combined,
         char_count=len(combined),
+        total_pages=total_pages,
         file_names=file_names,
         source_sections=source_sections,
         pdf_images=all_images,

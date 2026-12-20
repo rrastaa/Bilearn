@@ -3,7 +3,7 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 
-from app.api import documents, journeys, quizzes, settings
+from app.api import auth, documents, journeys, quizzes, settings
 from app.core.config import FRONTEND_URL, IMAGES_DIR
 from app.core.database import init_db
 
@@ -14,7 +14,7 @@ async def lifespan(app: FastAPI):
     yield
 
 
-app = FastAPI(title="ByLearnly API", version="1.0.0", lifespan=lifespan)
+app = FastAPI(title="Bilearn API", version="1.0.0", lifespan=lifespan)
 
 app.add_middleware(
     CORSMiddleware,
@@ -27,6 +27,7 @@ app.add_middleware(
 
 app.mount("/storage/images", StaticFiles(directory=str(IMAGES_DIR)), name="images")
 
+app.include_router(auth.router)
 app.include_router(documents.router)
 app.include_router(quizzes.router)
 app.include_router(journeys.router)
@@ -35,4 +36,4 @@ app.include_router(settings.router)
 
 @app.get("/api/health")
 async def health():
-    return {"status": "ok", "app": "ByLearnly"}
+    return {"status": "ok", "app": "Bilearn"}
