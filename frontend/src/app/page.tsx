@@ -1134,61 +1134,67 @@ export default function HomePage() {
                 : "opacity-0 pointer-events-none"
             }`}
           />
+          {/* Mobile Radial Fan-Out Library Menu (blooms from Library tab center at 30vw from right) */}
           <div
             aria-hidden={!libraryMenuOpen}
             style={{
-              transformOrigin: "calc(100% - (30vw - 12px)) 100%",
+              right: "30vw",
+              bottom: "28px",
             }}
-            className={`md:hidden fixed right-3 bottom-[76px] z-50 transition-all duration-250 ease-out no-print ${
-              libraryMenuOpen
-                ? "opacity-100 translate-y-0 scale-100 pointer-events-auto"
-                : "opacity-0 translate-y-5 scale-75 pointer-events-none"
-            }`}
+            className="md:hidden fixed translate-x-1/2 z-50 pointer-events-none no-print"
           >
-            {/* Unified seamless liquid-drop container (single drop-shadow, zero seam border) */}
-            <div className="relative filter drop-shadow-[0_10px_24px_rgba(18,17,33,0.45)]">
-              <div className="relative z-10 rounded-full bg-white dark:bg-[#22203A] p-1.5 flex flex-row items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setLibraryMenuOpen(false);
-                    setLibraryTab("quizzes");
-                    refreshLibrary();
-                    setView("library");
-                  }}
-                  className="btn-pill-primary h-9 inline-flex items-center justify-center gap-1.5 px-4 text-xs font-extrabold whitespace-nowrap cursor-pointer"
-                >
-                  <BookOpen className="w-3.5 h-3.5" />
-                  <span>Quiz ({quizzes.length})</span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setLibraryMenuOpen(false);
-                    setLibraryTab("journeys");
-                    refreshLibrary();
-                    setView("library");
-                  }}
-                  className="btn-pill-amber h-9 inline-flex items-center justify-center gap-1.5 px-4 text-xs font-extrabold whitespace-nowrap cursor-pointer"
-                >
-                  <Compass className="w-3.5 h-3.5" />
-                  <span>Journey ({journeys.length})</span>
-                </button>
-              </div>
-              {/* Wide, seamless liquid-melted SVG neck curving smoothly into the Library tab */}
-              <svg
-                width="76"
-                height="18"
-                viewBox="0 0 76 18"
-                style={{ right: "calc(30vw - 50px)" }}
-                className="pointer-events-none absolute -bottom-[15px] text-white dark:text-[#22203A]"
-              >
-                <path
-                  d="M 0 0 C 22 0, 28 17, 38 17 C 48 17, 54 0, 76 0 Z"
-                  fill="currentColor"
-                />
-              </svg>
-            </div>
+            {/* Radial Option 1: Quiz (blooms top-left) */}
+            <button
+              type="button"
+              onClick={() => {
+                setLibraryMenuOpen(false);
+                setLibraryTab("quizzes");
+                refreshLibrary();
+                setView("library");
+              }}
+              style={{
+                transitionTimingFunction: "cubic-bezier(0.34, 1.45, 0.64, 1)",
+              }}
+              className={`absolute left-1/2 bottom-0 -translate-x-1/2 flex flex-col items-center gap-1 transition-all duration-300 cursor-pointer ${
+                libraryMenuOpen
+                  ? "-translate-x-[calc(50%+44px)] -translate-y-[56px] scale-100 opacity-100 pointer-events-auto"
+                  : "translate-y-0 scale-0 opacity-0 pointer-events-none"
+              }`}
+            >
+              <span className="w-12 h-12 rounded-full bg-gradient-to-br from-[#6949FF] to-[#8B5CF6] text-white flex items-center justify-center shadow-[0_5px_0_#4728D6,0_10px_20px_rgba(105,73,255,0.4)] border-2 border-white/80 dark:border-[#1B1A2E] active:translate-y-0.5">
+                <BookOpen className="w-5 h-5" />
+              </span>
+              <span className="px-2.5 py-0.5 rounded-full bg-white dark:bg-[#22203A] text-slate-900 dark:text-white text-[11px] font-extrabold shadow-md border border-[#ECECF6] dark:border-[#2B2944] whitespace-nowrap">
+                Quiz ({quizzes.length})
+              </span>
+            </button>
+
+            {/* Radial Option 2: Journey (blooms top-right) */}
+            <button
+              type="button"
+              onClick={() => {
+                setLibraryMenuOpen(false);
+                setLibraryTab("journeys");
+                refreshLibrary();
+                setView("library");
+              }}
+              style={{
+                transitionTimingFunction: "cubic-bezier(0.34, 1.45, 0.64, 1)",
+                transitionDelay: libraryMenuOpen ? "35ms" : "0ms",
+              }}
+              className={`absolute left-1/2 bottom-0 -translate-x-1/2 flex flex-col items-center gap-1 transition-all duration-300 cursor-pointer ${
+                libraryMenuOpen
+                  ? "translate-x-[calc(-50%+44px)] -translate-y-[56px] scale-100 opacity-100 pointer-events-auto"
+                  : "translate-y-0 scale-0 opacity-0 pointer-events-none"
+              }`}
+            >
+              <span className="w-12 h-12 rounded-full bg-gradient-to-br from-[#FBBF24] to-[#F59E0B] text-slate-950 flex items-center justify-center shadow-[0_5px_0_#B45309,0_10px_20px_rgba(245,158,11,0.4)] border-2 border-white/80 dark:border-[#1B1A2E] active:translate-y-0.5">
+                <Compass className="w-5 h-5" />
+              </span>
+              <span className="px-2.5 py-0.5 rounded-full bg-white dark:bg-[#22203A] text-slate-900 dark:text-white text-[11px] font-extrabold shadow-md border border-[#ECECF6] dark:border-[#2B2944] whitespace-nowrap">
+                Journey ({journeys.length})
+              </span>
+            </button>
           </div>
         </>
       )}
