@@ -136,16 +136,14 @@ function BossArenaBadge({
         top: isArmed ? y - 104 : y - 52,
         transitionTimingFunction: "cubic-bezier(0.34, 1.45, 0.64, 1)",
       }}
-      className={`pointer-events-none select-none absolute -translate-x-1/2 -translate-y-10 flex flex-col items-center transition-all duration-300 ${
-        isArmed ? "z-30 scale-105" : "z-20 scale-100"
-      }`}
+      className={`pointer-events-none select-none absolute -translate-x-1/2 -translate-y-10 flex flex-col items-center transition-all duration-300 ${isArmed ? "z-30 scale-105" : "z-20 scale-100"
+        }`}
     >
       <div
-        className={`px-3 py-0.5 rounded-full bg-gradient-to-r from-rose-500 via-amber-500 to-rose-500 text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1 border whitespace-nowrap transition-all duration-300 ${
-          isArmed
+        className={`px-3 py-0.5 rounded-lg bg-gradient-to-r from-rose-500 via-amber-500 to-rose-500 text-white text-[10px] font-black uppercase tracking-wider flex items-center gap-1 border whitespace-nowrap transition-all duration-300 ${isArmed
             ? "border-amber-200 ring-2 ring-amber-300/70 shadow-[0_0_16px_rgba(251,191,36,0.55)] animate-custom-pulse"
             : "border-white/30"
-        }`}
+          }`}
       >
         <Crown className="w-3 h-3" />
         <span>Boss Arena</span>
@@ -166,6 +164,10 @@ export function JourneyMapView({
   const [stageStatsOpen, setStageStatsOpen] = useState(true);
   const [skipConfirmStage, setSkipConfirmStage] = useState<JourneyStage | null>(null);
   const [startingId, setStartingId] = useState<string | null>(null);
+  const [stageErrorModal, setStageErrorModal] = useState<{
+    stage: JourneyStage;
+    message: string;
+  } | null>(null);
   const [toastMsg, setToastMsg] = useState<string | null>(null);
 
   const activeNodeRef = useRef<HTMLDivElement | null>(null);
@@ -219,12 +221,31 @@ export function JourneyMapView({
 
   const launchStage = async (stage: JourneyStage) => {
     setSkipConfirmStage(null);
+    setStageErrorModal(null);
     setStartingId(stage.id);
+    const maxAttempts = 3;
     try {
-      const quiz = await startJourneyStage(journey.id, stage.id);
-      onStartStageQuiz(quiz, journey, stage);
-    } catch (e) {
-      showToast(e instanceof Error ? e.message : "Gagal menyiapkan soal Stage ini.");
+      let lastErr: unknown = null;
+      for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        try {
+          if (attempt > 1) {
+            showToast(`Mencoba ulang membuat soal (${attempt}/${maxAttempts})...`);
+          }
+          const quiz = await startJourneyStage(journey.id, stage.id);
+          onStartStageQuiz(quiz, journey, stage);
+          return;
+        } catch (e) {
+          lastErr = e;
+          if (attempt < maxAttempts) {
+            await new Promise((r) => setTimeout(r, 1500 * attempt));
+          }
+        }
+      }
+      setStageErrorModal({
+        stage,
+        message:
+          lastErr instanceof Error ? lastErr.message : "Gagal menyiapkan soal Stage ini.",
+      });
     } finally {
       setStartingId(null);
     }
@@ -270,7 +291,12 @@ export function JourneyMapView({
       }}
     >
       {/* Full-Bleed Soft Matte Sticky Header (No Left/Right Margins, Eye-Friendly) */}
-      <div className={`sticky top-14 sm:top-16 z-40 relative overflow-hidden px-4 sm:px-6 py-3.5 text-slate-900 dark:text-white border-b border-black/5 dark:border-white/10 shadow-sm ${biome.headerBg}`}>
+      <div
+        onClick={(e) => {
+          e.stopPropagation();
+          activeNodeRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
+        }}
+        className={`sticky top-14 sm:top-16 z-40 relative overflow-hidden px-4 sm:px-6 py-3.5 text-slate-900 dark:text-white border-b border-black/5 dark:border-white/10 shadow-sm ${biome.headerBg}`}>
         <div
           aria-hidden="true"
           className="pointer-events-none select-none absolute right-4 bottom-1 text-5xl opacity-15 rotate-12"
@@ -279,7 +305,7 @@ export function JourneyMapView({
         </div>
 
         <div className="relative z-10 max-w-xl mx-auto">
-          <div className="flex items-center justify-between gap-2.5">
+          <div className="flex items-start justify-between gap-2.5">
             <div className="flex items-center gap-3 min-w-0">
               <div className="w-10 h-10 rounded-2xl bg-white/70 dark:bg-white/15 backdrop-blur-sm flex items-center justify-center text-xl shrink-0 shadow-sm">
                 {cover.emoji}
@@ -299,29 +325,19 @@ export function JourneyMapView({
             </div>
 
             <div className="flex items-center gap-1.5 shrink-0">
-              <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/75 dark:bg-black/25 backdrop-blur-sm text-amber-600 dark:text-amber-300 text-xs font-extrabold shadow-xs">
+              <div className="inline-flex items-center gap-1 px-2.5 py-1 rounded-xl bg-white/75 dark:bg-black/25 backdrop-blur-sm text-amber-600 dark:text-amber-300 text-xs font-extrabold shadow-xs">
                 <Star className="w-3.5 h-3.5 text-amber-500 dark:text-amber-300 fill-amber-400" />
                 <span>
                   {journey.total_stars}/{journey.max_stars}
                 </span>
               </div>
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  activeNodeRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
-                }}
-                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white/75 hover:bg-white dark:bg-white/15 dark:hover:bg-white/25 backdrop-blur-sm text-slate-800 dark:text-white text-[11px] font-extrabold transition cursor-pointer shadow-xs"
-              >
-                <Navigation className="w-3 h-3" />
-                <span>Fokus</span>
-              </button>
+
             </div>
           </div>
 
-          <div className="mt-2.5 h-1.5 w-full rounded-full bg-black/10 dark:bg-black/25 overflow-hidden">
+          <div className="mt-2.5 h-1.5 w-full rounded-md bg-black/10 dark:bg-black/25 overflow-hidden">
             <div
-              className={`h-full rounded-full transition-all duration-500 ${biome.progressFill}`}
+              className={`h-full rounded-md transition-all duration-500 ${biome.progressFill}`}
               style={{ width: `${Math.max(4, progressPct)}%` }}
             />
           </div>
@@ -384,17 +400,15 @@ export function JourneyMapView({
           <div
             aria-hidden={!isBossArmed}
             onClick={() => setArmedStageId(null)}
-            className={`fixed inset-0 z-20 bg-slate-950/35 dark:bg-black/50 backdrop-blur-[1.5px] transition-opacity duration-300 ${
-              isBossArmed
+            className={`fixed inset-0 z-20 bg-slate-950/35 dark:bg-black/50 backdrop-blur-[1.5px] transition-opacity duration-300 ${isBossArmed
                 ? "opacity-100 pointer-events-auto"
                 : "opacity-0 pointer-events-none"
-            }`}
+              }`}
           />
           <div
             aria-hidden="true"
-            className={`pointer-events-none select-none fixed inset-x-0 bottom-0 h-56 sm:h-64 z-20 overflow-hidden transition-all duration-500 ${
-              isBossArmed ? "opacity-100 translate-y-0" : "opacity-0 translate-y-8"
-            }`}
+            className={`pointer-events-none select-none fixed inset-x-0 bottom-0 h-56 sm:h-64 z-20 overflow-hidden transition-all duration-500 ${isBossArmed ? "opacity-100 translate-y-0" : "opacity-0 translate-y-8"
+              }`}
           >
             {/* Shifting warm flame waves rising from bottom of screen */}
             <div className="boss-flame-outer absolute left-1/2 -bottom-10 w-[130%] h-52 rounded-[50%] bg-gradient-to-t from-orange-500/45 via-amber-400/25 to-transparent blur-2xl" />
@@ -478,166 +492,158 @@ export function JourneyMapView({
             <div
               aria-hidden="true"
               style={{ left: nodes[0].x, top: nodes[0].y + 72 }}
-              className="pointer-events-none select-none absolute -translate-x-1/2 flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-emerald-500/15 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-[10px] font-black uppercase tracking-wider"
+              className="pointer-events-none select-none absolute -translate-x-1/2 flex items-center gap-1 px-2.5 py-0.5 rounded-lg bg-emerald-500/15 dark:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 text-[10px] font-black uppercase tracking-wider"
             >
-              
+
               <span>Start</span>
             </div>
           )}
 
-        {/* Stage Nodes */}
-        {nodes.map(({ stage, x, y }) => {
-          const isArmed = armedStageId === stage.id;
-          const isBoss = stage.stage_type === "boss";
-          const isCompleted = stage.status === "completed";
-          const isUnlocked = stage.status === "unlocked";
-          const isStarting = startingId === stage.id;
+          {/* Stage Nodes */}
+          {nodes.map(({ stage, x, y }) => {
+            const isArmed = armedStageId === stage.id;
+            const isBoss = stage.stage_type === "boss";
+            const isCompleted = stage.status === "completed";
+            const isUnlocked = stage.status === "unlocked";
+            const isStarting = startingId === stage.id;
 
-          let puckClasses =
-            "bg-slate-200 dark:bg-[#272542] text-slate-500 dark:text-slate-400";
-          let puckLip: string | undefined;
-          const puckLipClass = "bg-slate-300 dark:bg-[#171629]";
-          if (isBoss) {
-            if (isCompleted) {
+            let puckClasses =
+              "bg-slate-200 dark:bg-[#272542] text-slate-500 dark:text-slate-400";
+            let puckLip: string | undefined;
+            const puckLipClass = "bg-slate-300 dark:bg-[#171629]";
+            if (isBoss) {
+              if (isCompleted) {
+                puckClasses = "bg-[#F59E0B] text-slate-950";
+                puckLip = "#B45309";
+              } else if (isArmed) {
+                puckClasses = "bg-[#DC2626] text-white";
+                puckLip = "#991B1B";
+              } else if (isUnlocked) {
+                puckClasses = "bg-[#E11D48] text-white";
+                puckLip = "#9F1239";
+              } else {
+                puckClasses = "bg-[#5C1929] text-rose-200/80";
+                puckLip = "#380D18";
+              }
+            } else if (isArmed) {
+              puckClasses = "bg-[#1F9D6B] text-white";
+              puckLip = "#126B48";
+            } else if (isCompleted) {
               puckClasses = "bg-[#F59E0B] text-slate-950";
               puckLip = "#B45309";
-            } else if (isArmed) {
-              puckClasses = "bg-[#DC2626] text-white";
-              puckLip = "#991B1B";
             } else if (isUnlocked) {
-              puckClasses = "bg-[#E11D48] text-white";
-              puckLip = "#9F1239";
-            } else {
-              puckClasses = "bg-[#5C1929] text-rose-200/80";
-              puckLip = "#380D18";
+              puckClasses = "bg-[#6949FF] text-white";
+              puckLip = "#4828D1";
             }
-          } else if (isArmed) {
-            puckClasses = "bg-[#1F9D6B] text-white";
-            puckLip = "#126B48";
-          } else if (isCompleted) {
-            puckClasses = "bg-[#F59E0B] text-slate-950";
-            puckLip = "#B45309";
-          } else if (isUnlocked) {
-            puckClasses = "bg-[#6949FF] text-white";
-            puckLip = "#4828D1";
-          }
 
-          return (
-            <div
-              key={stage.id}
-              ref={stage.id === activeStageId ? activeNodeRef : undefined}
-              style={{ left: x, top: y }}
-              className={`absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center ${
-                isArmed ? "z-30" : "z-10"
-              }`}
-              onClick={(e) => e.stopPropagation()}
-            >
-              {/* Solid Opaque Colored Pop-out Action Buttons (no opacity bleed-through, strictly above all stages) */}
+            return (
               <div
-                className={`pointer-events-none absolute -top-12 left-1/2 -translate-x-1/2 flex items-center gap-2 transition-all duration-200 ease-out z-50 ${
-                  isArmed
-                    ? "opacity-100 scale-100 translate-y-0"
-                    : "opacity-0 scale-50 translate-y-8"
-                }`}
+                key={stage.id}
+                ref={stage.id === activeStageId ? activeNodeRef : undefined}
+                style={{ left: x, top: y }}
+                className={`absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center ${isArmed ? "z-30" : "z-10"
+                  }`}
+                onClick={(e) => e.stopPropagation()}
               >
-                <button
-                  type="button"
-                  onClick={() => setInfoModalStage(stage)}
-                  className={`${
-                    isArmed ? "pointer-events-auto" : "pointer-events-none"
-                  } inline-flex items-center gap-1 px-3 py-1.5 rounded-full bg-[#6949FF] hover:bg-[#7A5BFF] text-white text-[11px] font-extrabold shadow-[0_3px_0_#4828D1] whitespace-nowrap active:translate-y-0.5 cursor-pointer`}
-                >
-                  <Info className="w-3.5 h-3.5" />
-                  <span>Info Materi</span>
-                </button>
-
-                <button
-                  type="button"
-                  onClick={() => openStudySheetForStage(stage)}
-                  className={`${
-                    isArmed ? "pointer-events-auto" : "pointer-events-none"
-                  } inline-flex items-center gap-1 px-3 py-1.5 rounded-full text-[11px] font-extrabold whitespace-nowrap active:translate-y-0.5 cursor-pointer ${
-                    stage.quiz_id
-                      ? "bg-[#0284C7] hover:bg-[#0EA5E9] text-white shadow-[0_3px_0_#0369A1]"
-                      : "bg-slate-200 hover:bg-slate-300 text-slate-700 shadow-[0_3px_0_#CBD5E1] dark:bg-[#334155] dark:hover:bg-[#475569] dark:text-slate-200 dark:shadow-[0_3px_0_#1E293B]"
-                  }`}
-                >
-                  <BookOpen className="w-3.5 h-3.5" />
-                  <span>Study Sheet</span>
-                </button>
-              </div>
-
-              {/* 2-Layer 3D Tilted Puck Button: stationary dark base + bright top cap that presses down into it */}
-              <div className="relative" style={{ perspective: "460px" }}>
-                {stage.id === activeStageId && !isCompleted && (
-                  <span
-                    aria-hidden="true"
-                    className="pointer-events-none absolute -inset-2 rounded-full border-2 border-[#6949FF]/45 dark:border-[#9D85FF]/55 animate-ping"
-                  />
-                )}
-                <button
-                  type="button"
-                  disabled={startingId !== null}
-                  onClick={() => handleNodeClick(stage)}
-                  className="journey-puck-wrap relative w-[84px] h-[82px] cursor-pointer focus:outline-none"
-                  title={isArmed ? `Klik lagi untuk mulai Stage ${stage.stage_order}` : stage.title}
-                >
-                  {/* Stationary 3D Base (never moves) */}
-                  <span
-                    aria-hidden="true"
-                    style={puckLip ? { backgroundColor: puckLip } : undefined}
-                    className={`absolute inset-x-0 bottom-0 h-[74px] rounded-full ${
-                      puckLip ? "" : puckLipClass
+                {/* Solid Opaque Colored Pop-out Action Buttons (no opacity bleed-through, strictly above all stages) */}
+                <div
+                  className={`pointer-events-none absolute -top-12 left-1/2 -translate-x-1/2 flex items-center gap-2 transition-all duration-200 ease-out z-50 ${isArmed
+                      ? "opacity-100 scale-100 translate-y-0"
+                      : "opacity-0 scale-50 translate-y-8"
                     }`}
-                  />
-                  {/* Bright Top Cap (slides cleanly down into the stationary base on press) */}
-                  <span
-                    className={`journey-puck-cap absolute inset-x-0 top-0 h-[74px] rounded-full flex items-center justify-center ${puckClasses}`}
-                  >
-                    {isStarting ? (
-                      <Loader2 className="w-7 h-7 animate-spin" />
-                    ) : isArmed ? (
-                      <Play className="w-8 h-8 fill-current ml-0.5" />
-                    ) : isCompleted ? (
-                      <Check className="w-8 h-8 stroke-[3]" />
-                    ) : isBoss ? (
-                      <Crown className="w-8 h-8" />
-                    ) : isUnlocked ? (
-                      <Play className="w-7 h-7 fill-current ml-0.5" />
-                    ) : (
-                      <Lock className="w-6 h-6" />
-                    )}
-                  </span>
-                </button>
-              </div>
-
-              {/* Stars + Compact Stage Title */}
-              <div className="mt-2.5 flex flex-col items-center gap-0.5">
-                <div className="flex items-center gap-0.5">
-                  {[1, 2, 3].map((n) => (
-                    <Star
-                      key={n}
-                      className={`w-3 h-3 ${
-                        n <= stage.stars
-                          ? "text-amber-400 fill-amber-400"
-                          : "text-slate-300 fill-slate-200 dark:text-[#2B2944] dark:fill-[#121121]"
-                      }`}
-                    />
-                  ))}
-                </div>
-                <span
-                  className={`px-2.5 py-0.5 rounded-full text-[11px] font-extrabold max-w-[165px] truncate transition-colors ${
-                    isArmed
-                      ? "bg-[#1F9D6B] text-white shadow-sm"
-                      : "bg-white/90 dark:bg-[#1B1A2E]/90 text-slate-700 dark:text-slate-200 border border-[#ECECF6] dark:border-[#2B2944]"
-                  }`}
                 >
-                  {isArmed ? "Ketuk lagi untuk Mulai!" : `${stage.stage_order}. ${stage.title}`}
-                </span>
+                  <button
+                    type="button"
+                    onClick={() => setInfoModalStage(stage)}
+                    className={`${isArmed ? "pointer-events-auto" : "pointer-events-none"
+                      } inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#6949FF] hover:bg-[#7A5BFF] text-white text-[11px] font-extrabold shadow-[0_3px_0_#4828D1] whitespace-nowrap active:translate-y-0.5 cursor-pointer`}
+                  >
+                    <Info className="w-3.5 h-3.5" />
+                    <span>Info Materi</span>
+                  </button>
+
+                  <button
+                    type="button"
+                    onClick={() => openStudySheetForStage(stage)}
+                    className={`${isArmed ? "pointer-events-auto" : "pointer-events-none"
+                      } inline-flex items-center gap-1 px-3 py-1.5 rounded-xl text-[11px] font-extrabold whitespace-nowrap active:translate-y-0.5 cursor-pointer ${stage.quiz_id
+                        ? "bg-[#0284C7] hover:bg-[#0EA5E9] text-white shadow-[0_3px_0_#0369A1]"
+                        : "bg-slate-200 hover:bg-slate-300 text-slate-700 shadow-[0_3px_0_#CBD5E1] dark:bg-[#334155] dark:hover:bg-[#475569] dark:text-slate-200 dark:shadow-[0_3px_0_#1E293B]"
+                      }`}
+                  >
+                    <BookOpen className="w-3.5 h-3.5" />
+                    <span>Study Sheet</span>
+                  </button>
+                </div>
+
+                {/* 2-Layer 3D Tilted Puck Button: stationary dark base + bright top cap that presses down into it */}
+                <div className="relative" style={{ perspective: "460px" }}>
+                  {stage.id === activeStageId && !isCompleted && (
+                    <span
+                      aria-hidden="true"
+                      className="pointer-events-none absolute -inset-2 rounded-full border-2 border-[#6949FF]/45 dark:border-[#9D85FF]/55 animate-ping"
+                    />
+                  )}
+                  <button
+                    type="button"
+                    disabled={startingId !== null}
+                    onClick={() => handleNodeClick(stage)}
+                    className="journey-puck-wrap relative w-[84px] h-[82px] cursor-pointer focus:outline-none"
+                    title={isArmed ? `Klik lagi untuk mulai Stage ${stage.stage_order}` : stage.title}
+                  >
+                    {/* Stationary 3D Base (never moves) */}
+                    <span
+                      aria-hidden="true"
+                      style={puckLip ? { backgroundColor: puckLip } : undefined}
+                      className={`absolute inset-x-0 bottom-0 h-[74px] rounded-full ${puckLip ? "" : puckLipClass
+                        }`}
+                    />
+                    {/* Bright Top Cap (slides cleanly down into the stationary base on press) */}
+                    <span
+                      className={`journey-puck-cap absolute inset-x-0 top-0 h-[74px] rounded-full flex items-center justify-center ${puckClasses}`}
+                    >
+                      {isStarting ? (
+                        <Loader2 className="w-7 h-7 animate-spin" />
+                      ) : isArmed ? (
+                        <Play className="w-8 h-8 fill-current ml-0.5" />
+                      ) : isCompleted ? (
+                        <Check className="w-8 h-8 stroke-[3]" />
+                      ) : isBoss ? (
+                        <Crown className="w-8 h-8" />
+                      ) : isUnlocked ? (
+                        <Play className="w-7 h-7 fill-current ml-0.5" />
+                      ) : (
+                        <Lock className="w-6 h-6" />
+                      )}
+                    </span>
+                  </button>
+                </div>
+
+                {/* Stars + Compact Stage Title */}
+                <div className="mt-2.5 flex flex-col items-center gap-0.5">
+                  <div className="flex items-center gap-0.5">
+                    {[1, 2, 3].map((n) => (
+                      <Star
+                        key={n}
+                        className={`w-3 h-3 ${n <= stage.stars
+                            ? "text-amber-400 fill-amber-400"
+                            : "text-slate-300 fill-slate-200 dark:text-[#2B2944] dark:fill-[#121121]"
+                          }`}
+                      />
+                    ))}
+                  </div>
+                  <span
+                    className={`px-3 py-1 rounded-xl text-[11px] font-extrabold max-w-[172px] truncate transition-colors ${isArmed
+                        ? "bg-[#1F9D6B] text-white shadow-sm"
+                        : "bg-white/90 dark:bg-[#1B1A2E]/90 text-slate-700 dark:text-slate-200 border border-[#ECECF6] dark:border-[#2B2944]"
+                      }`}
+                  >
+                    {isArmed ? "Ketuk lagi untuk Mulai!" : `${stage.stage_order}. ${stage.title}`}
+                  </span>
+                </div>
               </div>
-            </div>
-          );
-        })}
+            );
+          })}
         </div>
       </div>
 
@@ -668,7 +674,7 @@ export function JourneyMapView({
                   {infoModalStage.key_points.map((kp, i) => (
                     <li
                       key={i}
-                      className="text-xs font-semibold px-2.5 py-1 rounded-full bg-white dark:bg-[#1B1A2E] border border-[#ECECF6] dark:border-[#2B2944] text-slate-600 dark:text-slate-300"
+                      className="text-xs font-semibold px-2.5 py-1 rounded-lg bg-white dark:bg-[#1B1A2E] border border-[#ECECF6] dark:border-[#2B2944] text-slate-600 dark:text-slate-300"
                     >
                       • {kp}
                     </li>
@@ -776,11 +782,10 @@ export function JourneyMapView({
                         {[1, 2, 3].map((n) => (
                           <Star
                             key={n}
-                            className={`w-3.5 h-3.5 ${
-                              n <= studySheetStage.stars
+                            className={`w-3.5 h-3.5 ${n <= studySheetStage.stars
                                 ? "text-amber-400 fill-amber-400"
                                 : "text-slate-300 dark:text-slate-600"
-                            }`}
+                              }`}
                           />
                         ))}
                       </div>
@@ -801,10 +806,10 @@ export function JourneyMapView({
                     {q.question_type === "true_false"
                       ? "Benar / Salah"
                       : q.question_type === "short_answer"
-                      ? "Isian Singkat"
-                      : q.question_type === "essay"
-                      ? "Essay"
-                      : "Pilihan Ganda"}
+                        ? "Isian Singkat"
+                        : q.question_type === "essay"
+                          ? "Essay"
+                          : "Pilihan Ganda"}
                   </span>
                 </div>
 
@@ -827,11 +832,10 @@ export function JourneyMapView({
                       return (
                         <div
                           key={oi}
-                          className={`px-3 py-2 rounded-xl border text-xs flex items-start gap-2 ${
-                            isCorrect
+                          className={`px-3 py-2 rounded-xl border text-xs flex items-start gap-2 ${isCorrect
                               ? "border-emerald-500/60 bg-emerald-500/10 text-emerald-800 dark:text-emerald-200 font-bold"
                               : "border-[#ECECF6] dark:border-[#2B2944] bg-white dark:bg-[#1B1A2E] text-slate-600 dark:text-slate-300"
-                          }`}
+                            }`}
                         >
                           <span className="font-bold shrink-0">{label}.</span>
                           <div className="flex-1">
@@ -875,7 +879,7 @@ export function JourneyMapView({
           onClick={() => setSkipConfirmStage(null)}
         >
           <div
-            className="w-full max-w-sm card-surface rounded-3xl p-5 sm:p-6 space-y-4 shadow-2xl"
+            className="w-full max-w-sm card-surface rounded-2xl p-5 sm:p-6 space-y-4 shadow-2xl"
             onClick={(e) => e.stopPropagation()}
           >
             <div className="w-12 h-12 rounded-2xl bg-amber-500/15 text-amber-500 flex items-center justify-center">
@@ -912,15 +916,57 @@ export function JourneyMapView({
         </div>
       )}
 
+      {/* Stage Generation Error Popup (Clean Crisp Card) */}
+      {stageErrorModal && (
+        <div
+          className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setStageErrorModal(null)}
+        >
+          <div
+            className="w-full max-w-sm card-surface rounded-2xl p-5 space-y-4 shadow-2xl border border-rose-500/25"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start gap-3">
+              <div className="w-10 h-10 rounded-xl bg-rose-500/15 text-rose-500 flex items-center justify-center shrink-0">
+                <AlertTriangle className="w-5 h-5" />
+              </div>
+              <div className="space-y-1 min-w-0">
+                <h3 className="text-sm font-black text-slate-900 dark:text-white">
+                  Gagal Menyiapkan Soal Stage {stageErrorModal.stage.stage_order}
+                </h3>
+                <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed break-words">
+                  {stageErrorModal.message}
+                </p>
+              </div>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setStageErrorModal(null)}
+                className="h-10 rounded-xl border border-[#ECECF6] dark:border-[#2B2944] bg-[#F8F9FE] dark:bg-[#141326] text-xs font-extrabold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#23213D] transition cursor-pointer"
+              >
+                Tutup
+              </button>
+              <button
+                type="button"
+                onClick={() => launchStage(stageErrorModal.stage)}
+                className="h-10 rounded-xl bg-[#6949FF] hover:bg-[#7A5BFF] text-white text-xs font-extrabold shadow-[0_3px_0_#4828D1] active:translate-y-0.5 transition cursor-pointer"
+              >
+                Coba Lagi
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Subtle Bottom Toast */}
       <div
         aria-live="polite"
-        className={`fixed inset-x-0 bottom-20 sm:bottom-6 z-40 px-4 flex justify-center pointer-events-none transition-all duration-300 ${
-          toastMsg ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"
-        }`}
+        className={`fixed inset-x-0 bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] sm:bottom-6 z-[45] px-4 flex justify-center pointer-events-none transition-all duration-300 ${toastMsg ? "opacity-100 translate-y-0" : "opacity-0 translate-y-4"
+          }`}
       >
         {toastMsg && (
-          <div className="px-4 py-2.5 rounded-full bg-slate-900/95 dark:bg-[#1B1A2E]/95 border border-[#6949FF]/40 text-white text-xs font-bold shadow-xl">
+          <div className="px-4 py-2.5 rounded-xl bg-slate-900/95 dark:bg-[#1B1A2E]/95 border border-[#6949FF]/40 text-white text-xs font-bold shadow-xl">
             {toastMsg}
           </div>
         )}

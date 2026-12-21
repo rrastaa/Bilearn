@@ -496,9 +496,10 @@ def _process_raw_questions(
                 visual_kind = None
         elif visual_kind == "matplotlib" and visual_mode in ("auto", "charts_svg"):
             code = str(item.get("matplotlib_code") or "")
-            rendered_url = render_matplotlib_chart(code)
-            if rendered_url:
-                visual_data_url = rendered_url
+            rendered_svg = render_matplotlib_chart(code)
+            if rendered_svg:
+                visual_kind = "svg"
+                visual_svg = rendered_svg
             else:
                 visual_kind = None
         elif visual_kind == "svg" and visual_mode in ("auto", "charts_svg"):

@@ -910,9 +910,7 @@ export default function HomePage() {
 
       {/* Main Content */}
       <main
-        className={`flex-1 px-3 sm:px-4 py-4 sm:py-8 ${
-          view === "arena" ? "pb-24 sm:pb-8" : "pb-24 sm:pb-8"
-        }`}
+        className="flex-1 px-3 sm:px-4 py-4 sm:py-8 pb-[calc(6.5rem+env(safe-area-inset-bottom,0px))] md:pb-8"
       >
         {view === "dashboard" && (
           <DashboardView
@@ -1181,7 +1179,7 @@ export default function HomePage() {
 
       {/* Floating Background Generation Status / Quiz Ready Pill (visible on other tabs) */}
       {view !== "create" && view !== "arena" && (bgGenStatus.active || bgGenStatus.hasError || readyQuiz) && (
-        <div className="fixed inset-x-0 bottom-20 sm:bottom-6 z-40 px-4 flex justify-center pointer-events-none no-print">
+        <div className="fixed inset-x-0 bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] sm:bottom-6 z-[45] px-4 flex justify-center pointer-events-none no-print">
           {readyQuiz ? (
             <div className="pointer-events-auto w-full max-w-md rounded-full border border-emerald-500/40 bg-white/95 dark:bg-[#1B1A2E]/95 backdrop-blur-md shadow-[0_12px_36px_rgba(16,185,129,0.28)] px-4 py-2.5 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
@@ -1250,7 +1248,7 @@ export default function HomePage() {
           <div
             aria-hidden={!libraryMenuOpen}
             onClick={() => setLibraryMenuOpen(false)}
-            className={`md:hidden fixed inset-0 z-40 bg-black/35 transition-opacity duration-200 will-change-[opacity] ${
+            className={`md:hidden fixed inset-0 z-[35] bg-black/35 transition-opacity duration-200 will-change-[opacity] ${
               libraryMenuOpen
                 ? "opacity-100 pointer-events-auto"
                 : "opacity-0 pointer-events-none"
@@ -1263,7 +1261,7 @@ export default function HomePage() {
               right: "30vw",
               bottom: "calc(24px + env(safe-area-inset-bottom, 0px))",
             }}
-            className="md:hidden fixed translate-x-1/2 z-[55] pointer-events-none no-print"
+            className="md:hidden fixed translate-x-1/2 z-[45] pointer-events-none no-print"
           >
             {/* Radial Option 1: Quiz (blooms top-left) */}
             <button
@@ -1323,7 +1321,7 @@ export default function HomePage() {
 
       {/* Mobile Bottom Navigation Bar (Quizzo style with floating center '+' button) */}
       {view !== "arena" && (
-        <nav className="md:hidden fixed bottom-0 inset-x-0 z-50 border-t border-[#ECECF6] dark:border-[#2B2944] bg-white dark:bg-[#1B1A2E] pb-safe no-print">
+        <nav className="md:hidden fixed bottom-0 inset-x-0 z-40 border-t border-[#ECECF6] dark:border-[#2B2944] bg-white dark:bg-[#1B1A2E] pb-safe no-print">
           <div className="grid grid-cols-5 h-16 items-center">
             {(() => {
               const isHomeActive = !libraryMenuOpen && view === "dashboard";

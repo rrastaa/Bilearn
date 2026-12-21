@@ -191,8 +191,10 @@ def render_matplotlib_chart(python_code: str, timeout_sec: int = 12) -> Optional
     if not _validate_matplotlib_ast(code):
         return None
 
-    out_name = f"chart_{uuid.uuid4().hex[:12]}.png"
-    out_path = IMAGES_DIR / out_name
+    with tempfile.NamedTemporaryFile("w", suffix=".py", delete=False, encoding="utf-8") as tmp:
+        tmp_path = Path(tmp.name)
+    with tempfile.NamedTemporaryFile("r", suffix=".svg", delete=False, encoding="utf-8") as svg_tmp:
+        out_path = Path(svg_tmp.name)
 
     wrapper = f"""
 import matplotlib
@@ -215,6 +217,7 @@ plt.rcParams.update({{
     "legend.facecolor": "#0f172a",
     "legend.edgecolor": "#334155",
     "font.size": 11,
+    "svg.fonttype": "path",
 }})
 
 # --- User/AI generated plotting code ---
@@ -222,13 +225,11 @@ plt.rcParams.update({{
 # --- End generated code ---
 
 plt.tight_layout()
-plt.savefig({str(out_path)!r}, dpi=150, bbox_inches="tight", facecolor="#0f172a")
+plt.savefig({str(out_path)!r}, format="svg", bbox_inches="tight", facecolor="#0f172a")
 plt.close("all")
 """
 
-    with tempfile.NamedTemporaryFile("w", suffix=".py", delete=False, encoding="utf-8") as tmp:
-        tmp.write(wrapper)
-        tmp_path = Path(tmp.name)
+    tmp_path.write_text(wrapper, encoding="utf-8")
 
     try:
         result = subprocess.run(
@@ -239,13 +240,28 @@ plt.close("all")
             check=False,
         )
         if result.returncode == 0 and out_path.exists() and out_path.stat().st_size > 0:
-            return f"/storage/images/{out_name}"
-        if out_path.exists():
-            out_path.unlink(missing_ok=True)
+            raw_svg = out_path.read_text(encoding="utf-8", errors="ignore")
+            cleaned = sanitize_svg(raw_svg)
+            if not cleaned:
+                return None
+            # Strip fixed pt width/height on root <svg> when viewBox exists so it scales responsively
+            if "viewBox=" in cleaned:
+                cleaned = re.sub(
+                    r'^(<svg\b[^>]*?)\s+(?:width|height)="[^"]*"',
+                    r"\1",
+                    cleaned,
+                    count=2,
+                )
+                cleaned = re.sub(
+                    r'^(<svg\b[^>]*?)\s+(?:width|height)="[^"]*"',
+                    r"\1",
+                    cleaned,
+                    count=1,
+                )
+            return cleaned
         return None
     except Exception:
-        if out_path.exists():
-            out_path.unlink(missing_ok=True)
         return None
     finally:
+        out_path.unlink(missing_ok=True)
         tmp_path.unlink(missing_ok=True)

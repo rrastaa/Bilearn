@@ -842,7 +842,7 @@ export function SettingsView({
       )}
 
       {/* Smooth Fixed Bottom Dock: Saved Toast (stacks above when editing) + 2-Col Save/Discard Bar */}
-      <div className="fixed inset-x-0 bottom-20 sm:bottom-6 z-40 px-4 flex flex-col items-center gap-2.5 pointer-events-none">
+      <div className="fixed inset-x-0 bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] sm:bottom-6 z-[45] px-4 flex flex-col items-center gap-2.5 pointer-events-none">
         {/* Saved Toast Pill */}
         <div
           aria-live="polite"

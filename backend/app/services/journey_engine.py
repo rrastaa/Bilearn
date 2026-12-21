@@ -1,3 +1,4 @@
+import asyncio
 import json
 import math
 import uuid
@@ -298,9 +299,20 @@ Format JSON wajib:
 {source_chunk[:90000]}
 """
 
-    data = await _call_llm_json(user_prompt, system_prompt, settings)
-    raw_qs = data.get("questions") or []
-    processed = _process_raw_questions(raw_qs, pdf_image_map, visual_mode, stage_title)
-    if not processed:
-        raise RuntimeError("AI tidak menghasilkan soal untuk Stage ini. Silakan coba lagi.")
-    return balance_answer_distribution(processed)
+    last_err: Exception | None = None
+    for attempt in range(2):
+        try:
+            data = await _call_llm_json(user_prompt, system_prompt, settings)
+            raw_qs = data.get("questions") or []
+            processed = _process_raw_questions(raw_qs, pdf_image_map, visual_mode, stage_title)
+            if processed:
+                return balance_answer_distribution(processed)
+            last_err = RuntimeError("AI tidak menghasilkan soal untuk Stage ini.")
+        except Exception as exc:
+            last_err = exc
+            msg_low = str(exc).lower()
+            if "api key" in msg_low or "unauthorized" in msg_low or "401" in msg_low:
+                raise
+        if attempt == 0:
+            await asyncio.sleep(1.0)
+    raise last_err or RuntimeError("AI tidak menghasilkan soal untuk Stage ini. Silakan coba lagi.")

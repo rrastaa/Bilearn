@@ -72,7 +72,7 @@ export function BottomSheet({
 
   return (
     <div
-      className={`fixed inset-0 z-50 flex items-end sm:items-center justify-center sm:p-4 transition-opacity duration-280 ${
+      className={`fixed inset-0 z-[60] flex items-end sm:items-center justify-center sm:p-4 transition-opacity duration-280 ${
         visible ? "bg-black/60 backdrop-blur-sm opacity-100" : "bg-black/0 opacity-0 pointer-events-none"
       }`}
       onClick={onClose}
