@@ -198,6 +198,103 @@ body {
   animation: boss-ember-rise 1.9s ease-out infinite;
 }
 
+@keyframes star-twinkle-bright {
+  0%, 100% {
+    opacity: 0.35;
+  }
+  50% {
+    opacity: 0.95;
+  }
+}
+
+@keyframes star-twinkle-mid {
+  0%, 100% {
+    opacity: 0.22;
+  }
+  50% {
+    opacity: 0.72;
+  }
+}
+
+@keyframes star-twinkle-soft {
+  0%, 100% {
+    opacity: 0.14;
+  }
+  50% {
+    opacity: 0.48;
+  }
+}
+
+@keyframes star-twinkle-dust {
+  0%, 100% {
+    opacity: 0.18;
+  }
+  50% {
+    opacity: 0.65;
+  }
+}
+
+@keyframes star-drift-a {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  33% {
+    transform: translate3d(10px, -14px, 0);
+  }
+  66% {
+    transform: translate3d(-8px, -24px, 0);
+  }
+}
+
+@keyframes star-drift-b {
+  0%, 100% {
+    transform: translate3d(0, 0, 0);
+  }
+  40% {
+    transform: translate3d(-12px, -12px, 0);
+  }
+  75% {
+    transform: translate3d(8px, -22px, 0);
+  }
+}
+
+.journey-star-drift-a {
+  animation: star-drift-a 26s ease-in-out infinite;
+  will-change: transform;
+}
+
+.journey-star-drift-b {
+  animation: star-drift-b 34s ease-in-out infinite;
+  will-change: transform;
+}
+
+.journey-twinkle-bright {
+  animation: star-twinkle-bright 4.2s ease-in-out infinite;
+}
+
+.journey-twinkle-mid {
+  animation: star-twinkle-mid 5.4s ease-in-out infinite;
+}
+
+.journey-twinkle-soft {
+  animation: star-twinkle-soft 6.3s ease-in-out infinite;
+}
+
+.journey-twinkle-dust {
+  animation: star-twinkle-dust 4.8s ease-in-out infinite;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .journey-star-drift-a,
+  .journey-star-drift-b,
+  .journey-twinkle-bright,
+  .journey-twinkle-mid,
+  .journey-twinkle-soft,
+  .journey-twinkle-dust {
+    animation: none !important;
+  }
+}
+
 @page {
   size: A4;
   margin: 14mm 12mm;

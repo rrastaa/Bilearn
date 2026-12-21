@@ -346,10 +346,10 @@ export function JourneyMapView({
 
       {/* Full-Bleed Bottom-to-Top Curved Journey Canvas with Subtle Star & Sparkle Texture */}
       <div className={`relative w-full overflow-hidden ${biome.bgStyle} ${biome.darkBgStyle}`}>
-        {/* Repeating Star & Sparkle Pattern Texture with Smooth Top/Bottom Fade */}
-        <svg
+        {/* Repeating Star & Sparkle Pattern Texture with Gentle Parallax Drift & Asynchronous Twinkle */}
+        <div
           aria-hidden="true"
-          className={`pointer-events-none select-none absolute inset-0 w-full h-full ${biome.patternColor}`}
+          className="pointer-events-none select-none absolute inset-0 overflow-hidden"
           style={{
             maskImage:
               "linear-gradient(to bottom, transparent 0%, black 12%, black 85%, transparent 100%)",
@@ -357,43 +357,102 @@ export function JourneyMapView({
               "linear-gradient(to bottom, transparent 0%, black 12%, black 85%, transparent 100%)",
           }}
         >
-          <defs>
-            <pattern
-              id={`star-tex-${journey.id}`}
-              width="220"
-              height="220"
-              patternUnits="userSpaceOnUse"
-            >
-              {/* Varied 4-point sparkles & stardust with distinct opacities and organic spacing */}
-              <path
-                d="M34 26L35.6 29.8L39.4 31.4L35.6 33L34 36.8L32.4 33L28.6 31.4L32.4 29.8L34 26Z"
-                fill="currentColor"
-                fillOpacity="0.8"
-              />
-              <path
-                d="M172 64L173.1 66.6L175.7 67.7L173.1 68.8L172 71.4L170.9 68.8L168.3 67.7L170.9 66.6L172 64Z"
-                fill="currentColor"
-                fillOpacity="0.45"
-              />
-              <path
-                d="M96 146L97.5 149.4L100.9 150.9L97.5 152.4L96 155.8L94.5 152.4L91.1 150.9L94.5 149.4L96 146Z"
-                fill="currentColor"
-                fillOpacity="0.65"
-              />
-              <path
-                d="M194 182L195 184.2L197.2 185.2L195 186.2L194 188.4L193 186.2L190.8 185.2L193 184.2L194 182Z"
-                fill="currentColor"
-                fillOpacity="0.32"
-              />
-              <circle cx="118" cy="42" r="1.4" fill="currentColor" fillOpacity="0.35" />
-              <circle cx="28" cy="118" r="1.8" fill="currentColor" fillOpacity="0.55" />
-              <circle cx="154" cy="128" r="1.2" fill="currentColor" fillOpacity="0.28" />
-              <circle cx="58" cy="196" r="1.6" fill="currentColor" fillOpacity="0.72" />
-              <circle cx="206" cy="18" r="1.1" fill="currentColor" fillOpacity="0.42" />
-            </pattern>
-          </defs>
-          <rect width="100%" height="100%" fill={`url(#star-tex-${journey.id})`} />
-        </svg>
+          {/* Layer A: Primary 4-point sparkles + soft dust */}
+          <svg
+            className={`journey-star-drift-a absolute -inset-9 w-[calc(100%+4.5rem)] h-[calc(100%+4.5rem)] ${biome.patternColor}`}
+          >
+            <defs>
+              <pattern
+                id={`star-tex-a-${journey.id}`}
+                width="220"
+                height="220"
+                patternUnits="userSpaceOnUse"
+              >
+                <path
+                  d="M34 26L35.6 29.8L39.4 31.4L35.6 33L34 36.8L32.4 33L28.6 31.4L32.4 29.8L34 26Z"
+                  fill="currentColor"
+                  className="journey-twinkle-bright"
+                  style={{ animationDuration: "3.9s", animationDelay: "0s" }}
+                />
+                <path
+                  d="M96 146L97.5 149.4L100.9 150.9L97.5 152.4L96 155.8L94.5 152.4L91.1 150.9L94.5 149.4L96 146Z"
+                  fill="currentColor"
+                  className="journey-twinkle-mid"
+                  style={{ animationDuration: "5.2s", animationDelay: "-1.7s" }}
+                />
+                <circle
+                  cx="118"
+                  cy="42"
+                  r="1.4"
+                  fill="currentColor"
+                  className="journey-twinkle-soft"
+                  style={{ animationDuration: "6.1s", animationDelay: "-2.4s" }}
+                />
+                <circle
+                  cx="58"
+                  cy="196"
+                  r="1.6"
+                  fill="currentColor"
+                  className="journey-twinkle-dust"
+                  style={{ animationDuration: "4.6s", animationDelay: "-0.9s" }}
+                />
+              </pattern>
+            </defs>
+            <rect width="100%" height="100%" fill={`url(#star-tex-a-${journey.id})`} />
+          </svg>
+
+          {/* Layer B: Secondary counter-drifting sparkles + distant stardust */}
+          <svg
+            className={`journey-star-drift-b absolute -inset-9 w-[calc(100%+4.5rem)] h-[calc(100%+4.5rem)] ${biome.patternColor}`}
+          >
+            <defs>
+              <pattern
+                id={`star-tex-b-${journey.id}`}
+                width="220"
+                height="220"
+                patternUnits="userSpaceOnUse"
+              >
+                <path
+                  d="M172 64L173.1 66.6L175.7 67.7L173.1 68.8L172 71.4L170.9 68.8L168.3 67.7L170.9 66.6L172 64Z"
+                  fill="currentColor"
+                  className="journey-twinkle-mid"
+                  style={{ animationDuration: "4.9s", animationDelay: "-3.1s" }}
+                />
+                <path
+                  d="M194 182L195 184.2L197.2 185.2L195 186.2L194 188.4L193 186.2L190.8 185.2L193 184.2L194 182Z"
+                  fill="currentColor"
+                  className="journey-twinkle-soft"
+                  style={{ animationDuration: "6.6s", animationDelay: "-1.2s" }}
+                />
+                <circle
+                  cx="28"
+                  cy="118"
+                  r="1.8"
+                  fill="currentColor"
+                  className="journey-twinkle-dust"
+                  style={{ animationDuration: "4.3s", animationDelay: "-2.8s" }}
+                />
+                <circle
+                  cx="154"
+                  cy="128"
+                  r="1.2"
+                  fill="currentColor"
+                  className="journey-twinkle-soft"
+                  style={{ animationDuration: "5.8s", animationDelay: "-0.5s" }}
+                />
+                <circle
+                  cx="206"
+                  cy="18"
+                  r="1.1"
+                  fill="currentColor"
+                  className="journey-twinkle-mid"
+                  style={{ animationDuration: "5.1s", animationDelay: "-4.0s" }}
+                />
+              </pattern>
+            </defs>
+            <rect width="100%" height="100%" fill={`url(#star-tex-b-${journey.id})`} />
+          </svg>
+        </div>
 
         <div className="relative mx-auto" style={{ width: CANVAS_W, height: totalHeight }}>
           {/* Friendly Spotlight Dim Overlay & Bottom-of-Page Rising Flame when Boss Stage is Armed */}
