@@ -8,6 +8,7 @@ from typing import Tuple
 
 import numpy as np
 import pymupdf
+from PIL import Image
 from docx import Document as DocxDocument
 from openpyxl import load_workbook
 from pptx import Presentation
@@ -149,12 +150,48 @@ def _parse_pdf(data: bytes, filename: str, max_images: int = 24) -> Tuple[str, l
                         seen_hashes.add(img_hash)
                         img_bytes = base_img["image"]
                         ext = base_img.get("ext", "png").lower()
-                        if ext not in ("png", "jpg", "jpeg", "webp"):
+                        smask = int(base_img.get("smask", 0) or 0)
+
+                        if smask > 0:
+                            pix0 = pymupdf.Pixmap(doc, xref)
+                            if pix0.n - pix0.alpha >= 4:
+                                pix0 = pymupdf.Pixmap(pymupdf.csRGB, pix0)
+                            mask = pymupdf.Pixmap(doc, smask)
+                            if pix0.width == mask.width and pix0.height == mask.height:
+                                pix = pymupdf.Pixmap(pix0, mask)
+                                pil_rgba = Image.open(io.BytesIO(pix.tobytes("png"))).convert("RGBA")
+                            else:
+                                pil_rgb = Image.open(io.BytesIO(pix0.tobytes("png"))).convert("RGBA")
+                                pil_mask = Image.open(io.BytesIO(mask.tobytes("png"))).convert("L").resize(pil_rgb.size)
+                                pil_rgb.putalpha(pil_mask)
+                                pil_rgba = pil_rgb
+                            white_bg = Image.new("RGBA", pil_rgba.size, (255, 255, 255, 255))
+                            composited = Image.alpha_composite(white_bg, pil_rgba).convert("RGB")
+                            buf = io.BytesIO()
+                            composited.save(buf, format="PNG")
+                            img_bytes = buf.getvalue()
+                            ext = "png"
+                        elif ext not in ("png", "jpg", "jpeg", "webp"):
                             pix = pymupdf.Pixmap(doc, xref)
                             if pix.n - pix.alpha >= 4:
                                 pix = pymupdf.Pixmap(pymupdf.csRGB, pix)
                             img_bytes = pix.tobytes("png")
                             ext = "png"
+
+                        if ext == "png":
+                            try:
+                                pil_check = Image.open(io.BytesIO(img_bytes))
+                                if pil_check.mode in ("RGBA", "LA") or (
+                                    pil_check.mode == "P" and "transparency" in pil_check.info
+                                ):
+                                    pil_rgba = pil_check.convert("RGBA")
+                                    white_bg = Image.new("RGBA", pil_rgba.size, (255, 255, 255, 255))
+                                    composited = Image.alpha_composite(white_bg, pil_rgba).convert("RGB")
+                                    buf = io.BytesIO()
+                                    composited.save(buf, format="PNG")
+                                    img_bytes = buf.getvalue()
+                            except Exception:
+                                pass
 
                         img_id = f"pdfimg_{uuid.uuid4().hex[:10]}"
                         out_name = f"{img_id}.{ext}"

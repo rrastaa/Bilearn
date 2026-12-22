@@ -159,7 +159,9 @@ export function QuestionVisual({ question, compact = false }: QuestionVisualProp
             <img
               src={imgUrl}
               alt={question.visual_caption || "Visual soal"}
-              className="max-w-full max-h-[300px] object-contain rounded-lg"
+              className={`max-w-full max-h-[300px] object-contain rounded-lg ${
+                question.visual_kind === "pdf_image" ? "bg-white p-2.5 sm:p-3 shadow-sm" : ""
+              }`}
             />
           ) : null}
         </button>
@@ -203,7 +205,9 @@ export function QuestionVisual({ question, compact = false }: QuestionVisualProp
                 <img
                   src={imgUrl}
                   alt={question.visual_caption || "Visual soal"}
-                  className="max-w-full max-h-[75vh] object-contain rounded-lg"
+                  className={`max-w-full max-h-[75vh] object-contain rounded-lg ${
+                    question.visual_kind === "pdf_image" ? "bg-white p-3 sm:p-4 shadow-md" : ""
+                  }`}
                 />
               ) : null}
             </div>

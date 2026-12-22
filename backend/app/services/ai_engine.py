@@ -193,9 +193,28 @@ async def _call_llm_json(
         except Exception as exc:
             last_error = exc
             err_str = str(exc).lower()
-            is_rate_limit = any(k in err_str for k in ("429", "rate", "quota", "resource_exhausted", "too many"))
-            if attempt < max_retries and (is_rate_limit or "timeout" in err_str or "json" in err_str):
-                wait_sec = 4 * (attempt + 1) if is_rate_limit else 2
+            is_rate_or_busy = any(
+                k in err_str
+                for k in (
+                    "429",
+                    "503",
+                    "502",
+                    "500",
+                    "rate",
+                    "quota",
+                    "resource_exhausted",
+                    "too many",
+                    "unavailable",
+                    "overloaded",
+                    "high demand",
+                    "temporarily",
+                )
+            )
+            is_transient = is_rate_or_busy or any(
+                k in err_str for k in ("timeout", "json", "connection", "internal")
+            )
+            if attempt < max_retries and is_transient:
+                wait_sec = 4 * (attempt + 1) if is_rate_or_busy else 2 * (attempt + 1)
                 await asyncio.sleep(wait_sec)
                 continue
             break

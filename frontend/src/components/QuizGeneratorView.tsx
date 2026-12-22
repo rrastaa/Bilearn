@@ -189,12 +189,13 @@ export function QuizGeneratorView({
   } | null>(null);
   const [savingPartial, setSavingPartial] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [lastAction, setLastAction] = useState<"blueprint" | "generate" | null>(null);
+  const [lastAction, setLastAction] = useState<"blueprint" | "generate" | "journey" | null>(null);
   const [autoRetry, setAutoRetry] = useState(false);
   const [retryCountdown, setRetryCountdown] = useState<number | null>(null);
   const [retryAttempt, setRetryAttempt] = useState(0);
 
   const abortRef = useRef<AbortController | null>(null);
+  const autoRetryDisabledRef = useRef<boolean>(false);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const stepRef = useRef<WizardStep>(step);
   const isActiveRef = useRef<boolean>(isActive);
@@ -415,13 +416,55 @@ export function QuizGeneratorView({
     navigateStep(3);
   };
 
-  const handleCreateJourney = async () => {
+  const isNonRetryableError = (msg: string) =>
+    /api key|belum diatur|unauthorized|\b401\b|materi masih kosong|masukkan teks materi/i.test(
+      msg
+    );
+
+  const scheduleAutoRetryIfNeeded = (msg: string) => {
+    if (autoRetryDisabledRef.current || isNonRetryableError(msg)) return;
+    if (autoRetry || retryAttempt < 5) {
+      setAutoRetry(true);
+      setRetryCountdown(5);
+    }
+  };
+
+  const resetWizardToStart = () => {
+    setStep(1);
+    setPastedText("");
+    setFiles([]);
+    setParsedText("");
+    setParsedPages(0);
+    setParsedFileSections([]);
+    setPdfImages([]);
+    setParseWarnings([]);
+    setTitle("");
+    setCustomInstructions("");
+    setBlueprint(null);
+    setProgress(null);
+    setPartialQuestions([]);
+    setPartialMeta({ title: "", summary: "" });
+    setResumeContext(null);
     setError(null);
+    setLastAction(null);
+    setAutoRetry(false);
+    setRetryCountdown(null);
+    setRetryAttempt(0);
+  };
+
+  const handleCreateJourney = async (isRetry = false) => {
+    setError(null);
+    setRetryCountdown(null);
     const source = getEffectiveSourceText();
     if (!source) {
       setError("Materi masih kosong.");
       navigateStep(2);
       return;
+    }
+    setLastAction("journey");
+    if (!isRetry) {
+      setRetryAttempt(0);
+      autoRetryDisabledRef.current = false;
     }
     navigateStep(4);
     setCreatingJourney(true);
@@ -442,10 +485,12 @@ export function QuizGeneratorView({
         custom_instructions: customInstructions,
         pdf_images: pdfImages,
       });
-      setStep(1);
+      resetWizardToStart();
       onJourneyCreated?.(journey, timerSeconds, timerMode);
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Gagal membuat Peta Journey.");
+      const msg = e instanceof Error ? e.message : "Gagal membuat Peta Journey.";
+      setError(msg);
+      scheduleAutoRetryIfNeeded(msg);
     } finally {
       setCreatingJourney(false);
     }
@@ -462,7 +507,10 @@ export function QuizGeneratorView({
     }
 
     setLastAction("blueprint");
-    if (!isRetry) setRetryAttempt(0);
+    if (!isRetry) {
+      setRetryAttempt(0);
+      autoRetryDisabledRef.current = false;
+    }
     navigateStep(4);
     setPlanning(true);
     try {
@@ -484,10 +532,9 @@ export function QuizGeneratorView({
         setTitle(bp.suggested_title);
       }
     } catch (e) {
-      setError(e instanceof Error ? e.message : "Gagal membuat blueprint materi.");
-      if (autoRetry) {
-        setRetryCountdown(5);
-      }
+      const msg = e instanceof Error ? e.message : "Gagal membuat blueprint materi.";
+      setError(msg);
+      scheduleAutoRetryIfNeeded(msg);
     } finally {
       setPlanning(false);
     }
@@ -523,7 +570,11 @@ export function QuizGeneratorView({
     });
   };
 
-  const handleGenerate = async (useBlueprint: QuizBlueprint | null, isResume = false) => {
+  const handleGenerate = async (
+    useBlueprint: QuizBlueprint | null,
+    isResume = false,
+    isRetry = false
+  ) => {
     setError(null);
     setRetryCountdown(null);
     const source = getEffectiveSourceText();
@@ -543,7 +594,10 @@ export function QuizGeneratorView({
     }
 
     setLastAction("generate");
-    if (!isResume) setRetryAttempt(0);
+    if (!isResume && !isRetry) {
+      setRetryAttempt(0);
+      autoRetryDisabledRef.current = false;
+    }
     navigateStep(4);
     const controller = new AbortController();
     abortRef.current = controller;
@@ -624,20 +678,14 @@ export function QuizGeneratorView({
           },
           onComplete: (quiz) => {
             setGenerating(false);
-            setProgress(null);
-            setBlueprint(null);
-            setPartialQuestions([]);
-            setResumeContext(null);
-            setAutoRetry(false);
-            setRetryCountdown(null);
+            resetWizardToStart();
             onQuizGenerated(quiz, timerSeconds, timerMode);
           },
           onError: (err) => {
             setGenerating(false);
-            setError(err.message || "Terjadi kesalahan saat generate kuis.");
-            if (autoRetry) {
-              setRetryCountdown(5);
-            }
+            const msg = err.message || "Terjadi kesalahan saat generate kuis.";
+            setError(msg);
+            scheduleAutoRetryIfNeeded(msg);
           },
         },
         controller.signal
@@ -650,34 +698,39 @@ export function QuizGeneratorView({
           "Proses generate dihentikan sementara. Kamu bisa melanjutkannya atau menyimpan soal yang sudah jadi."
         );
       } else {
-        setError(e instanceof Error ? e.message : "Gagal terhubung ke server.");
-        if (autoRetry) {
-          setRetryCountdown(5);
-        }
+        const msg = e instanceof Error ? e.message : "Gagal terhubung ke server.";
+        setError(msg);
+        scheduleAutoRetryIfNeeded(msg);
       }
       setGenerating(false);
     }
   };
 
   const handleRetryNow = () => {
+    autoRetryDisabledRef.current = false;
+    setRetryCountdown(null);
     setRetryAttempt((n) => n + 1);
     if (lastAction === "blueprint") {
       handlePlanBlueprint(true);
     } else if (lastAction === "generate") {
-      handleGenerate(resumeContext?.blueprint ?? blueprint, Boolean(resumeContext));
+      handleGenerate(resumeContext?.blueprint ?? blueprint, Boolean(resumeContext), true);
+    } else if (lastAction === "journey") {
+      handleCreateJourney(true);
     }
   };
 
   // Auto-retry countdown effect (every 5 seconds until success or user stops)
   useEffect(() => {
-    if (!autoRetry || retryCountdown === null || generating || planning) return;
+    if (!autoRetry || retryCountdown === null || generating || planning || creatingJourney) return;
     if (retryCountdown <= 0) {
       setRetryCountdown(null);
       setRetryAttempt((n) => n + 1);
       if (lastAction === "blueprint") {
         handlePlanBlueprint(true);
       } else if (lastAction === "generate") {
-        handleGenerate(resumeContext?.blueprint ?? blueprint, Boolean(resumeContext));
+        handleGenerate(resumeContext?.blueprint ?? blueprint, Boolean(resumeContext), true);
+      } else if (lastAction === "journey") {
+        handleCreateJourney(true);
       }
       return;
     }
@@ -686,9 +739,10 @@ export function QuizGeneratorView({
     }, 1000);
     return () => clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [autoRetry, retryCountdown, generating, planning]);
+  }, [autoRetry, retryCountdown, generating, planning, creatingJourney]);
 
   const handleCancelGeneration = () => {
+    autoRetryDisabledRef.current = true;
     setAutoRetry(false);
     setRetryCountdown(null);
     abortRef.current?.abort();
@@ -707,9 +761,7 @@ export function QuizGeneratorView({
         question_type: questionTypes.join(","),
         questions: partialQuestions,
       });
-      setPartialQuestions([]);
-      setResumeContext(null);
-      setError(null);
+      resetWizardToStart();
       onQuizGenerated(saved, timerSeconds, timerMode);
     } catch (e) {
       setError(e instanceof Error ? e.message : "Gagal menyimpan soal parsial.");
@@ -815,7 +867,7 @@ export function QuizGeneratorView({
               )}
             </div>
           </div>
-          {!generating && !planning && (
+          {!generating && !planning && !creatingJourney && (
             <div className="flex flex-wrap items-center gap-2">
               {lastAction && (
                 <button
@@ -852,9 +904,11 @@ export function QuizGeneratorView({
                   type="button"
                   onClick={() => {
                     if (autoRetry) {
+                      autoRetryDisabledRef.current = true;
                       setAutoRetry(false);
                       setRetryCountdown(null);
                     } else {
+                      autoRetryDisabledRef.current = false;
                       setAutoRetry(true);
                       setRetryCountdown(5);
                     }
@@ -1636,7 +1690,7 @@ export function QuizGeneratorView({
             {createMode === "journey" ? (
               <button
                 type="button"
-                onClick={handleCreateJourney}
+                onClick={() => handleCreateJourney(false)}
                 className="btn-pill-amber w-full h-12 inline-flex items-center justify-center gap-2 text-sm font-extrabold cursor-pointer"
               >
                 <Compass className="w-4 h-4" />
