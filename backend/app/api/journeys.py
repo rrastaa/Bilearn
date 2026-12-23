@@ -21,7 +21,11 @@ from app.models.schemas import (
     JourneySummary,
     QuizSet,
 )
-from app.services.journey_engine import generate_questions_for_stage, plan_journey_stages
+from app.services.journey_engine import (
+    enrich_stage_metadata,
+    generate_questions_for_stage,
+    plan_journey_stages,
+)
 
 router = APIRouter(prefix="/api/journeys", tags=["journeys"])
 
@@ -239,6 +243,21 @@ async def start_journey_stage(
     key_points = json.loads(stage.key_points_json or "[]")
 
     try:
+        # Lazy-enrich stage metadata on first open if it was saved in a later map
+        if stage.stage_type != "boss" and not key_points and (stage.source_chunk or "").strip():
+            meta = await enrich_stage_metadata(
+                stage_order=stage.stage_order,
+                fallback_title=stage.title,
+                source_chunk=stage.source_chunk or "",
+                auto_count=True,
+                settings=settings,
+            )
+            stage.title = meta["title"]
+            stage.summary = meta["summary"]
+            key_points = meta["key_points"]
+            stage.key_points_json = json.dumps(key_points, ensure_ascii=False)
+            await db.commit()
+
         questions = await generate_questions_for_stage(
             stage_title=stage.title,
             stage_type=stage.stage_type,

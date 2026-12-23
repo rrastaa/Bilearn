@@ -1134,7 +1134,7 @@ export function QuizArenaView({
 
       {/* Mobile Sticky Bottom Next Button after answering */}
       {answered && (
-        <div className="sm:hidden fixed bottom-0 inset-x-0 z-30 border-t border-[#ECECF6] dark:border-[#2B2944] bg-white/95 dark:bg-[#1B1A2E]/95 backdrop-blur-md p-3 pb-safe">
+        <div className="sm:px-48 fixed bottom-0 inset-x-0 z-30 border-t border-[#ECECF6] dark:border-[#2B2944] bg-white/95 dark:bg-[#1B1A2E]/95 backdrop-blur-md p-3 pb-safe">
           <button
             type="button"
             onClick={handleNext}

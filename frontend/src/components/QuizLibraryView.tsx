@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { QuizCoverIcon } from "./QuizCoverIcon";
 import {
   BookOpen,
   Compass,
@@ -142,8 +143,8 @@ export function QuizLibraryView({
                     className={`relative h-24 bg-gradient-to-br ${cover.gradient} px-5 py-3 flex items-center justify-between overflow-hidden`}
                   >
                     <div className="pointer-events-none absolute -right-6 -top-6 w-24 h-24 rounded-full bg-white/15" />
-                    <div className="relative w-12 h-12 rounded-2xl bg-white/25 backdrop-blur-sm flex items-center justify-center text-2xl">
-                      {cover.emoji}
+                    <div className="relative w-12 h-12 rounded-2xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
+                      <QuizCoverIcon emoji={cover.emoji} variant="banner" className="w-6 h-6" />
                     </div>
                     <div className="relative flex flex-col items-end gap-1">
                       <span className="text-xs font-extrabold px-3 py-1 rounded-full bg-black/25 text-white backdrop-blur-sm">
@@ -247,8 +248,8 @@ export function QuizLibraryView({
                 >
                   <div className="pointer-events-none absolute -right-6 -top-6 w-24 h-24 rounded-full bg-white/15" />
                   <div className="pointer-events-none absolute left-10 -bottom-8 w-20 h-20 rounded-full bg-white/10" />
-                  <div className="relative w-12 h-12 rounded-2xl bg-white/25 backdrop-blur-sm flex items-center justify-center text-2xl shadow-sm group-hover:scale-105 transition">
-                    {cover.emoji}
+                  <div className="relative w-12 h-12 rounded-2xl bg-white/20 backdrop-blur-sm flex items-center justify-center shadow-sm group-hover:scale-105 transition">
+                    <QuizCoverIcon emoji={cover.emoji} variant="banner" className="w-6 h-6" />
                   </div>
                   <div className="relative flex flex-col items-end gap-1">
                     <span

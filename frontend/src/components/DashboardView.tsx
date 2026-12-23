@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { QuizCoverIcon } from "./QuizCoverIcon";
 import {
   ArrowRight,
   BookOpen,
@@ -238,9 +239,9 @@ export function DashboardView({
                 >
                   <div className="flex items-center gap-3 min-w-0 flex-1">
                     <div
-                      className={`w-12 h-12 rounded-2xl bg-gradient-to-br ${cover.gradient} flex items-center justify-center text-xl shrink-0`}
+                      className={`w-12 h-12 rounded-2xl bg-gradient-to-br ${cover.gradient} flex items-center justify-center shrink-0 shadow-sm`}
                     >
-                      {cover.emoji}
+                      <QuizCoverIcon emoji={cover.emoji} variant="banner" className="w-6 h-6" />
                     </div>
                     <div className="min-w-0 flex-1 space-y-1">
                       <div className="font-extrabold text-sm text-slate-900 dark:text-white truncate">
@@ -410,9 +411,9 @@ export function DashboardView({
                   >
                     <div className="flex items-center gap-3 min-w-0">
                       <div
-                        className={`w-12 h-12 rounded-2xl bg-gradient-to-br ${cover.gradient} flex items-center justify-center text-xl shadow-sm shrink-0`}
+                        className={`w-12 h-12 rounded-2xl bg-gradient-to-br ${cover.gradient} flex items-center justify-center shadow-sm shrink-0`}
                       >
-                        {cover.emoji}
+                        <QuizCoverIcon emoji={cover.emoji} variant="banner" className="w-6 h-6" />
                       </div>
                       <div className="min-w-0">
                         <div className="font-bold text-sm text-slate-900 dark:text-white truncate">

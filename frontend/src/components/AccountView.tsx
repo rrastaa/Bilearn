@@ -159,12 +159,37 @@ export function AccountView({
 
   const handleCopyUsername = async () => {
     const label = myUsername.startsWith("@") ? myUsername : `@${myUsername}`;
+    let ok = false;
     try {
-      await navigator.clipboard.writeText(label);
+      if (navigator.clipboard && window.isSecureContext) {
+        await navigator.clipboard.writeText(label);
+        ok = true;
+      }
+    } catch {
+      ok = false;
+    }
+    if (!ok) {
+      try {
+        const ta = document.createElement("textarea");
+        ta.value = label;
+        ta.setAttribute("readonly", "");
+        ta.style.position = "fixed";
+        ta.style.top = "-9999px";
+        ta.style.left = "-9999px";
+        ta.style.opacity = "0";
+        document.body.appendChild(ta);
+        ta.focus();
+        ta.select();
+        ta.setSelectionRange(0, label.length);
+        ok = document.execCommand("copy");
+        document.body.removeChild(ta);
+      } catch {
+        ok = false;
+      }
+    }
+    if (ok) {
       setCopiedUsername(true);
       setTimeout(() => setCopiedUsername(false), 2000);
-    } catch {
-      // ignore
     }
   };
 

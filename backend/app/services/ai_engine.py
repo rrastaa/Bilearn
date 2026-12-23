@@ -291,39 +291,113 @@ def _format_pdf_image_catalog(pdf_images: list[ExtractedImage]) -> str:
     return "\n".join(lines)
 
 
+def _detect_numbered_question_count(text: str) -> int:
+    """Detect whether a text segment is a question bank and estimate its numbered question count."""
+    if not text:
+        return 0
+    q_nums: set[int] = set()
+    explicit_soal_nums: set[int] = set()
+    option_markers = len(re.findall(r"(?m)^\s*[A-E]\s*[.)]\s+", text))
+    question_marks = text.count("?")
+
+    for m in re.finditer(r"(?m)^\s*(?:(?:Soal|Pertanyaan|No\.?)\s*)?(\d{1,3})\s*[.)]\s+\S", text):
+        num = int(m.group(1))
+        if 1 <= num <= 500:
+            q_nums.add(num)
+            if re.match(r"^\s*(?:Soal|Pertanyaan|No\.?)", m.group(0), flags=re.IGNORECASE):
+                explicit_soal_nums.add(num)
+
+    if len(explicit_soal_nums) >= 5:
+        return len(explicit_soal_nums)
+    # Require strong question-bank signal (MCQ options or enough '?' marks) to avoid prose lists
+    if len(q_nums) >= 5 and (option_markers >= max(8, len(q_nums) * 2) or question_marks >= max(4, len(q_nums) // 2)):
+        return len(q_nums)
+    return 0
+
+
+def _split_text_for_100_percent(text: str, max_chars: int = 24000, overlap: int = 400) -> list[str]:
+    """Split long material along paragraph/page boundaries so 100% of pages are analyzed."""
+    clean = (text or "").strip()
+    if not clean:
+        return []
+    if len(clean) <= max_chars + 2000:
+        return [clean]
+
+    chunks: list[str] = []
+    start = 0
+    n = len(clean)
+    while start < n:
+        end = min(n, start + max_chars)
+        if end < n:
+            # Prefer splitting at a page marker or paragraph break
+            split_at = clean.rfind("\n--- ", start + max_chars // 2, end)
+            if split_at == -1:
+                split_at = clean.rfind("\n\n", start + max_chars // 2, end)
+            if split_at == -1:
+                split_at = clean.rfind("\n", start + max_chars // 2, end)
+            if split_at > start:
+                end = split_at
+        chunk = clean[start:end].strip()
+        if chunk:
+            chunks.append(chunk)
+        if end >= n:
+            break
+        start = max(end - overlap, start + 1)
+    return chunks
+
+
 async def plan_quiz_blueprint(req: BlueprintRequest, settings: AppSettings) -> QuizBlueprint:
     img_catalog = _format_pdf_image_catalog(req.pdf_images)
 
     system_prompt = (
         "Kamu adalah perancang kurikulum dan pembuat kisi-kisi kuis ahli. "
-        "Analisis SELURUH materi yang diberikan secara menyeluruh tanpa melewatkan sub-topik penting, "
+        "Analisis SELURUH materi yang diberikan secara menyeluruh tanpa melewatkan satu pun sub-topik, definisi, rumus, atau contoh penting, "
         "dan kembalikan JSON murni tanpa teks tambahan."
     )
 
     valid_sections = [s for s in req.source_sections if s.text and s.text.strip()]
-    # For 100% Materi mode: analyze every source section individually when multiple files exist
-    # so no file or topic is ever skipped or unfairly capped.
-    units: list[tuple[Optional[str], str]] = (
-        [(s.name, s.text[:120000]) for s in valid_sections]
+    base_units: list[tuple[Optional[str], str]] = (
+        [(s.name, s.text) for s in valid_sections]
         if len(valid_sections) >= 2
-        else [(valid_sections[0].name if valid_sections else None, req.source_text[:120000])]
+        else [(valid_sections[0].name if valid_sections else None, req.source_text)]
     )
+
+    # Split long documents into ~24k-char segments so middle/end pages are never skipped or truncated
+    units: list[tuple[Optional[str], str, Optional[str]]] = []
+    for base_name, base_text in base_units:
+        parts = _split_text_for_100_percent(base_text, max_chars=24000, overlap=400)
+        total_parts = len(parts)
+        for p_idx, part_text in enumerate(parts, start=1):
+            part_label = (
+                f"{base_name or 'Materi'} (Bagian {p_idx}/{total_parts})"
+                if total_parts >= 2
+                else base_name
+            )
+            units.append((base_name, part_text, part_label))
 
     all_topics: list[BlueprintTopic] = []
     suggested_title = ""
     summaries: list[str] = []
     topic_counter = 1
 
-    for idx_unit, (sec_name, sec_text) in enumerate(units):
-        source_label = f'Sumber: "{sec_name}"' if sec_name else "Seluruh Materi"
+    for idx_unit, (sec_name, sec_text, unit_label) in enumerate(units):
+        source_label = f'Sumber: "{unit_label}"' if unit_label else "Seluruh Materi"
+        detected_q_bank = _detect_numbered_question_count(sec_text)
+        bank_rule = (
+            f"\n- DETEKSI BANK SOAL: Bagian materi ini mengandung sekitar {detected_q_bank} soal bernomor asli. "
+            f'WAJIB pastikan TOTAL `question_count` dari seluruh topik pada bagian ini '
+            f'{"MINIMAL " + str(detected_q_bank) + " (boleh lebih banyak untuk pengayaan)" if req.source_mode == "enriched" else "TEPAT " + str(detected_q_bank) + " sesuai jumlah soal asli — JANGAN dikurangi atau dilewati"}.'
+            if detected_q_bank >= 5
+            else ""
+        )
         user_prompt = f"""
-Analisis seluruh isi materi berikut ({source_label}) dan pecah menjadi daftar LENGKAP semua sub-topik penting sehingga 100% isi materi terlatih tanpa ada yang terlewat.
+Analisis seluruh isi materi berikut ({source_label}) secara MENDETAIL dan pecah menjadi daftar LENGKAP semua sub-topik, konsep, rumus, definisi, teorema, dan contoh penting sehingga BENAR-BENAR 100% isi materi terlatih tanpa ada bagian yang terlewat.
 
 Aturan:
 - Bahasa output mengikuti bahasa utama materi (default Bahasa Indonesia).
 - Mode cakupan: {req.source_mode} ("strict" = hanya dari materi; "enriched" = materi + pengayaan relevan).
 - Tingkat kesulitan target: {req.difficulty}.
-- Instruksi khusus user: {req.custom_instructions or "(tidak ada)"}.
+- Instruksi khusus user: {req.custom_instructions or "(tidak ada)"}.{bank_rule}
 - Gambar PDF tersedia ({len(req.pdf_images)} gambar):
 {img_catalog}
 
@@ -335,14 +409,15 @@ Format JSON wajib:
     {{
       "id": "topic_1",
       "title": "Nama Sub-Topik",
-      "key_points": ["poin kunci 1", "poin kunci 2", "poin kunci 3"],
+      "key_points": ["poin kunci spesifik 1", "poin kunci spesifik 2", "poin kunci spesifik 3"],
       "question_count": 4,
       "suggest_visual": true
     }}
   ]
 }}
 
-Tentukan `question_count` (antara 2 sampai 12 per topik) secara proporsional dengan kepadatan materi tiap sub-topik — JANGAN membatasi jumlah topik hanya beberapa saja jika materinya luas.
+Tentukan `question_count` secara proporsional dengan kepadatan materi tiap sub-topik (atau mengikuti jumlah tepat soal bernomor asli jika berupa bank soal) — JANGAN menggabungkan banyak konsep berbeda menjadi 1 topik terlalu singkat dan JANGAN membatasi jumlah topik hanya beberapa saja jika materinya padat/luas.
+Pastikan setiap sub-topik mencantumkan seluruh poin kunci penting (`key_points`) agar saat pembuatan soal nanti tidak ada konsep yang terlewat.
 Set `suggest_visual: true` jika topik cocok untuk grafik/diagram/gambar PDF.
 
 === MATERI ===
@@ -355,14 +430,14 @@ Set `suggest_visual: true` jika topik cocok untuk grafik/diagram/gambar PDF.
             summaries.append(str(data["summary"]).strip())
 
         for t in data.get("topics") or []:
-            q_count = max(1, min(15, int(t.get("question_count", 3))))
+            q_count = max(1, min(150, int(t.get("question_count", 3))))
             raw_title = str(t.get("title") or f"Topik {topic_counter}")
-            display_title = f"[{sec_name}] {raw_title}" if (sec_name and len(units) >= 2) else raw_title
+            display_title = f"[{unit_label}] {raw_title}" if (unit_label and len(units) >= 2) else raw_title
             all_topics.append(
                 BlueprintTopic(
                     id=f"topic_{topic_counter}",
                     title=display_title,
-                    key_points=[str(kp) for kp in (t.get("key_points") or [])][:8],
+                    key_points=[str(kp) for kp in (t.get("key_points") or [])][:16],
                     question_count=q_count,
                     suggest_visual=bool(t.get("suggest_visual", False)),
                     enabled=True,
@@ -662,7 +737,7 @@ async def stream_generate_quiz(
     pdf_image_map = {img.id: img for img in req.pdf_images}
     img_catalog = _format_pdf_image_catalog(req.pdf_images)
     visual_rules = _build_visual_instructions(req.visual_mode, req.pdf_images)
-    source_trimmed = req.source_text[:120000]
+    source_trimmed = req.source_text[:180000]
 
     all_questions: list[QuizQuestion] = list(req.existing_questions)
     seen_stems: list[str] = [q.question for q in all_questions]
@@ -742,12 +817,14 @@ async def stream_generate_quiz(
 
         topic_block = ""
         if batch["topics"]:
-            lines = ["KUOTA EKSAK PER TOPIK (WAJIB DIPATUHI):"]
+            lines = [
+                "KUOTA EKSAK PER TOPIK (WAJIB DIPATUHI & UJI SEMUA POIN KUNCI TANPA ADA YANG TERLEWAT):"
+            ]
             for t in batch["topics"]:
                 kps = "; ".join(t.key_points)
                 vis_hint = " (disarankan pakai visual)" if t.suggest_visual else ""
                 lines.append(
-                    f'- Topik "{t.title}": tepat {t.question_count} soal{vis_hint}. Poin kunci: {kps}'
+                    f'- Topik "{t.title}": tepat {t.question_count} soal{vis_hint}. Semua poin kunci wajib diuji: {kps}'
                 )
             topic_block = "\n".join(lines)
 
@@ -759,7 +836,7 @@ async def stream_generate_quiz(
                 + "\n".join(f"- {s[:140]}" for s in recent_stems)
             )
 
-        batch_source = (batch.get("source_text_override") or source_trimmed)[:120000]
+        batch_source = (batch.get("source_text_override") or source_trimmed)[:180000]
         user_prompt = f"""
 Buat TEPAT {batch["count"]} soal kuis berkualitas tinggi berdasarkan materi berikut.
 
@@ -820,6 +897,64 @@ Format JSON wajib:
             else batch.get("source_name")
         )
         processed = _process_raw_questions(raw_qs, pdf_image_map, req.visual_mode, default_topic)
+
+        # Auto top-up if AI returned fewer questions than the batch target
+        topup_attempt = 0
+        while len(processed) < batch["count"] and topup_attempt < 2:
+            topup_attempt += 1
+            missing = batch["count"] - len(processed)
+            used_stems = seen_stems[-50:] + [q.question for q in processed]
+            dedup_list = "\n".join(f"- {s[:140]}" for s in used_stems[-60:])
+            topup_prompt = f"""
+Sebelumnya kamu hanya menghasilkan {len(processed)} dari target {batch["count"]} soal.
+Buatkan TEPAT {missing} soal TAMBAHAN yang BERBEDA dari daftar soal yang sudah ada agar total batch menjadi tepat {batch["count"]} soal.
+
+{source_mode_rule}
+Tingkat kesulitan: {req.difficulty}.
+Tipe soal: {qtype_rule}
+{topic_block}
+
+JANGAN ULANGI soal berikut:
+{dedup_list}
+
+Format JSON wajib:
+{{
+  "questions": [
+    {{
+      "question": "Teks pertanyaan",
+      "question_type": "mcq",
+      "options": ["Opsi A", "Opsi B", "Opsi C", "Opsi D"],
+      "correct_index": 0,
+      "model_answer": null,
+      "accepted_answers": [],
+      "rubric_points": [],
+      "explanation": "Pembahasan jelas",
+      "source_excerpt": "Kutipan singkat asli",
+      "topic_title": "{default_topic or 'Materi Utama'}",
+      "visual_kind": null,
+      "pdf_image_id": null,
+      "matplotlib_code": null,
+      "visual_svg": null,
+      "visual_caption": null
+    }}
+  ]
+}}
+
+=== MATERI ===
+{batch_source}
+"""
+            try:
+                topup_data = await _call_llm_json(topup_prompt, system_prompt, settings)
+                extra_raw = topup_data.get("questions") or []
+                extra_qs = _process_raw_questions(
+                    extra_raw, pdf_image_map, req.visual_mode, default_topic
+                )
+                if not extra_qs:
+                    break
+                processed.extend(extra_qs[:missing])
+            except Exception:
+                break
+
         # Balance this batch immediately so even partial saves are balanced
         processed = balance_answer_distribution(processed)
 

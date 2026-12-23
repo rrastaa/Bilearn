@@ -13,6 +13,7 @@ import {
   Trophy,
 } from "lucide-react";
 import { MathText } from "./MathText";
+import { QuizCoverIcon } from "./QuizCoverIcon";
 import { hasQuestionVisual, QuestionVisual } from "./QuestionVisual";
 import { getQuiz } from "@/lib/api";
 import { getQuizCover } from "@/lib/quizCover";
@@ -249,8 +250,8 @@ export function FlashcardView({
                     className={`relative h-24 bg-gradient-to-br ${cover.gradient} p-4 flex items-center justify-between overflow-hidden`}
                   >
                     <div className="pointer-events-none absolute -right-5 -top-5 w-20 h-20 rounded-full bg-white/15" />
-                    <div className="relative w-11 h-11 rounded-2xl bg-white/25 backdrop-blur-sm flex items-center justify-center text-2xl group-hover:scale-105 transition">
-                      {cover.emoji}
+                    <div className="relative w-11 h-11 rounded-2xl bg-white/20 backdrop-blur-sm flex items-center justify-center group-hover:scale-105 transition">
+                      <QuizCoverIcon emoji={cover.emoji} variant="banner" className="w-6 h-6" />
                     </div>
                     <span className="relative text-xs font-extrabold px-3 py-1 rounded-full bg-black/25 text-white backdrop-blur-sm">
                       {quiz.question_count} Kartu
@@ -283,7 +284,10 @@ export function FlashcardView({
           </div>
           <div className="space-y-1.5">
             <h2 className="text-2xl font-black text-slate-900 dark:text-white">
-              Semua Kartu Sudah Hafal! 🎉
+              <span className="inline-flex items-center justify-center gap-2">
+                <span>Semua Kartu Sudah Hafal!</span>
+                <QuizCoverIcon iconKey="party" variant="surface" className="w-6 h-6" />
+              </span>
             </h2>
             <p className="text-sm text-slate-500 dark:text-slate-400">
               Kamu menuntaskan <strong>{totalUnique} kartu</strong> dari{" "}

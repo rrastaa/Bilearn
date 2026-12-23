@@ -21,6 +21,7 @@ import {
 } from "lucide-react";
 import { BottomSheet } from "./BottomSheet";
 import { MathText } from "./MathText";
+import { QuizCoverIcon } from "./QuizCoverIcon";
 import { hasQuestionVisual, QuestionVisual } from "./QuestionVisual";
 import { getQuiz, startJourneyStage } from "@/lib/api";
 import { getQuizCover } from "@/lib/quizCover";
@@ -32,6 +33,47 @@ interface JourneyMapViewProps {
   onOpenStageStudySheet: (quizId: string) => void;
 }
 
+function buildMapPages(stages: JourneyStage[], pageSize = STAGES_PER_MAP): JourneyStage[][] {
+  if (stages.length === 0) return [[]];
+  const pages: JourneyStage[][] = [];
+  for (let i = 0; i < stages.length; i += pageSize) {
+    pages.push(stages.slice(i, i + pageSize));
+  }
+  if (pages.length >= 2) {
+    const last = pages[pages.length - 1];
+    const prev = pages[pages.length - 2];
+    const lastIsSingleBoss = last.length === 1 && last[0].stage_type === "boss";
+    if (lastIsSingleBoss) {
+      // 12 regular + 1 boss = 13: keep together on a single map!
+      pages[pages.length - 2] = [...prev, ...last];
+      pages.pop();
+    } else if (last.length < 4 && prev.length > 4) {
+      // Ensure Boss page always has at least 4 stages by borrowing from the previous page
+      const need = 4 - last.length;
+      const take = Math.min(need, prev.length - 4);
+      if (take > 0) {
+        const moved = prev.slice(prev.length - take);
+        pages[pages.length - 2] = prev.slice(0, prev.length - take);
+        pages[pages.length - 1] = [...moved, ...last];
+      }
+    }
+  }
+  return pages;
+}
+
+function getChapterKey(stage: JourneyStage): string | null {
+  if (stage.stage_type === "boss") return null;
+  const raw = stage.title.replace(/^Stage\s+\d+\s*:\s*/i, "").trim();
+  // Match "File.pdf (Bagian 1/3)" -> "File.pdf"
+  const filePart = raw.replace(/\s*\(Bagian\s+\d+(?:\/\d+)?\)\s*$/i, "").trim();
+  if (filePart !== raw && filePart.length >= 2) return filePart;
+  // Match explicit "Bab 1", "Chapter 2", "Unit 3", "Modul 1"
+  const babMatch = raw.match(/\b((?:Bab|Chapter|Unit|Modul|Pertemuan)\s+[A-Z0-9IVX]+)\b/i);
+  if (babMatch) return babMatch[1];
+  return null;
+}
+
+const STAGES_PER_MAP = 12;
 const NODE_STEP_Y = 148;
 const TOP_PAD = 172;
 const BOTTOM_PAD = 128;
@@ -164,6 +206,7 @@ export function JourneyMapView({
   const [stageStatsOpen, setStageStatsOpen] = useState(true);
   const [skipConfirmStage, setSkipConfirmStage] = useState<JourneyStage | null>(null);
   const [startingId, setStartingId] = useState<string | null>(null);
+  const [currentMapIndex, setCurrentMapIndex] = useState<number>(0);
   const [stageErrorModal, setStageErrorModal] = useState<{
     stage: JourneyStage;
     message: string;
@@ -177,14 +220,37 @@ export function JourneyMapView({
   const journeySeed = hashJourneySeed(`${journey.id}:${journey.title}`);
   const biome = JOURNEY_BIOMES[journeySeed % JOURNEY_BIOMES.length];
   const stagesAsc = [...journey.stages].sort((a, b) => a.stage_order - b.stage_order);
-  const totalCount = stagesAsc.length;
+  const mapPages = buildMapPages(stagesAsc, STAGES_PER_MAP);
+  const totalMaps = mapPages.length;
+  const safeMapIndex = Math.min(currentMapIndex, totalMaps - 1);
+  const visibleStages = mapPages[safeMapIndex] || stagesAsc;
+  const totalCount = visibleStages.length;
   const totalHeight = TOP_PAD + Math.max(0, totalCount - 1) * NODE_STEP_Y + BOTTOM_PAD;
 
-  const nodes = stagesAsc.map((stage, idx) => ({
+  const nodes = visibleStages.map((stage, idx) => ({
     stage,
     x: getNodeX(idx),
     y: TOP_PAD + (totalCount - 1 - idx) * NODE_STEP_Y,
   }));
+
+  // Determine chapter/section divider markers next to stages for multi-chapter or large journeys
+  const chapterMarkerById = new Map<string, string>();
+  if (stagesAsc.length >= 6) {
+    let prevKey: string | null = null;
+    stagesAsc.forEach((s, i) => {
+      if (s.stage_type === "boss") return;
+      const key = getChapterKey(s);
+      if (key && key !== prevKey) {
+        chapterMarkerById.set(s.id, key);
+        prevKey = key;
+      } else if (!key && totalMaps > 1 && i > 0) {
+        const pageStart = mapPages.some((p) => p[0]?.id === s.id);
+        if (pageStart) {
+          chapterMarkerById.set(s.id, `Mulai Stage ${s.stage_order}`);
+        }
+      }
+    });
+  }
 
   const firstUnfinished = stagesAsc.find((s) => s.status !== "completed");
   const isBossArmed = nodes.some(
@@ -199,6 +265,19 @@ export function JourneyMapView({
     journey.total_stages > 0
       ? Math.round((journey.completed_stages / journey.total_stages) * 100)
       : 0;
+
+  useEffect(() => {
+    const foundPage = mapPages.findIndex((p) => p.some((s) => s.id === activeStageId));
+    setCurrentMapIndex(foundPage >= 0 ? foundPage : 0);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [journey.id]);
+
+  const switchMap = (nextIdx: number) => {
+    const clamped = Math.max(0, Math.min(totalMaps - 1, nextIdx));
+    setArmedStageId(null);
+    setCurrentMapIndex(clamped);
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  };
 
   useEffect(() => {
     const t = setTimeout(() => {
@@ -299,16 +378,16 @@ export function JourneyMapView({
         className={`sticky top-14 sm:top-16 z-40 relative overflow-hidden px-4 sm:px-6 py-3.5 text-slate-900 dark:text-white border-b border-black/5 dark:border-white/10 shadow-sm ${biome.headerBg}`}>
         <div
           aria-hidden="true"
-          className="pointer-events-none select-none absolute right-4 bottom-1 text-5xl opacity-15 rotate-12"
+          className="pointer-events-none select-none absolute right-4 bottom-1 opacity-15 rotate-12"
         >
-          {cover.emoji}
+          <QuizCoverIcon emoji={cover.emoji} variant="surface" className="w-12 h-12" strokeWidth={2} />
         </div>
 
         <div className="relative z-10 max-w-xl mx-auto">
           <div className="flex items-start justify-between gap-2.5">
             <div className="flex items-center gap-3 min-w-0">
-              <div className="w-10 h-10 rounded-2xl bg-white/70 dark:bg-white/15 backdrop-blur-sm flex items-center justify-center text-xl shrink-0 shadow-sm">
-                {cover.emoji}
+              <div className="w-10 h-10 rounded-2xl bg-white/80 dark:bg-white/15 backdrop-blur-sm flex items-center justify-center shrink-0 shadow-sm">
+                <QuizCoverIcon emoji={cover.emoji} variant="surface" className="w-5 h-5" />
               </div>
               <div className="min-w-0">
                 <h1 className="text-sm sm:text-base font-black text-slate-900 dark:text-white truncate">
@@ -318,6 +397,14 @@ export function JourneyMapView({
                   <span>
                     {journey.completed_stages}/{journey.total_stages} Stage
                   </span>
+                  {totalMaps > 1 && (
+                    <>
+                      <span>•</span>
+                      <span>
+                        Map {safeMapIndex + 1}/{totalMaps}
+                      </span>
+                    </>
+                  )}
                   <span>•</span>
                   <span>{progressPct}%</span>
                 </div>
@@ -346,6 +433,44 @@ export function JourneyMapView({
 
       {/* Full-Bleed Bottom-to-Top Curved Journey Canvas with Subtle Star & Sparkle Texture */}
       <div className={`relative w-full overflow-hidden ${biome.bgStyle} ${biome.darkBgStyle}`}>
+        {/* Stacked Next-Map Portal Card at the Top when more stages exist */}
+        {safeMapIndex < totalMaps - 1 && (() => {
+          const nextPage = mapPages[safeMapIndex + 1] || [];
+          const nextStart = nextPage[0]?.stage_order ?? 1;
+          const nextEnd = nextPage[nextPage.length - 1]?.stage_order ?? nextStart;
+          const remaining = mapPages
+            .slice(safeMapIndex + 1)
+            .reduce((acc, p) => acc + p.length, 0);
+          return (
+            <div className="relative z-20 max-w-sm mx-auto pt-6 px-4">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  switchMap(safeMapIndex + 1);
+                }}
+                className="w-full rounded-2xl border border-[#ECECF6] dark:border-[#2B2944] bg-white/90 dark:bg-[#1B1A2E]/90 hover:border-[#6949FF]/50 backdrop-blur-sm px-4 py-3 flex items-center justify-between gap-3 shadow-sm transition cursor-pointer"
+              >
+                <div className="flex items-center gap-3 min-w-0 text-left">
+                  <div className="w-9 h-9 rounded-xl bg-[#6949FF]/12 dark:bg-[#6949FF]/25 text-[#6949FF] dark:text-[#C4B5FF] flex items-center justify-center shrink-0">
+                    <ChevronUp className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs font-black text-slate-900 dark:text-white truncate">
+                      Map {safeMapIndex + 2}/{totalMaps} · Stage {nextStart}–{nextEnd}
+                    </div>
+                    <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                      Masih ada {remaining} stage berikutnya
+                    </div>
+                  </div>
+                </div>
+                <span className="text-[11px] font-extrabold text-[#6949FF] dark:text-[#C4B5FF] shrink-0">
+                  Lanjut ↑
+                </span>
+              </button>
+            </div>
+          );
+        })()}
         {/* Repeating Star & Sparkle Pattern Texture with Gentle Parallax Drift & Asynchronous Twinkle */}
         <div
           aria-hidden="true"
@@ -565,6 +690,8 @@ export function JourneyMapView({
             const isCompleted = stage.status === "completed";
             const isUnlocked = stage.status === "unlocked";
             const isStarting = startingId === stage.id;
+            const chapterLabel = chapterMarkerById.get(stage.id);
+            const markerOnLeft = x >= CENTER_X;
 
             let puckClasses =
               "bg-slate-200 dark:bg-[#272542] text-slate-500 dark:text-slate-400";
@@ -604,6 +731,27 @@ export function JourneyMapView({
                   }`}
                 onClick={(e) => e.stopPropagation()}
               >
+                {/* Chapter / Section Divider Badge beside the stage */}
+                {chapterLabel && (
+                  <div
+                    aria-hidden="true"
+                    className={`pointer-events-none select-none hidden sm:flex items-center gap-1.5 absolute top-1/2 -translate-y-1/2 ${
+                      markerOnLeft ? "right-[calc(100%+18px)]" : "left-[calc(100%+18px)]"
+                    } px-2.5 py-1 rounded-lg border border-[#6949FF]/25 bg-white/90 dark:bg-[#1B1A2E]/90 text-[#6949FF] dark:text-[#C4B5FF] text-[10px] font-black max-w-[140px] shadow-xs`}
+                  >
+                    <span className="truncate">{chapterLabel}</span>
+                  </div>
+                )}
+                {chapterLabel && (
+                  <div
+                    aria-hidden="true"
+                    className={`pointer-events-none select-none sm:hidden flex items-center gap-1 absolute top-[4px] ${
+                      markerOnLeft ? "right-[calc(100%+10px)]" : "left-[calc(100%+10px)]"
+                    } px-2 py-0.5 rounded-md border border-[#6949FF]/25 bg-white/90 dark:bg-[#1B1A2E]/90 text-[#6949FF] dark:text-[#C4B5FF] text-[9px] font-black max-w-[96px] shadow-xs`}
+                  >
+                    <span className="truncate">{chapterLabel}</span>
+                  </div>
+                )}
                 {/* Solid Opaque Colored Pop-out Action Buttons (no opacity bleed-through, strictly above all stages) */}
                 <div
                   className={`pointer-events-none absolute -top-12 left-1/2 -translate-x-1/2 flex items-center gap-2 transition-all duration-200 ease-out z-50 ${isArmed
@@ -704,6 +852,41 @@ export function JourneyMapView({
             );
           })}
         </div>
+        {/* Stacked Previous-Map Portal Card at the Bottom when on Map 2+ */}
+        {safeMapIndex > 0 && (() => {
+          const prevPage = mapPages[safeMapIndex - 1] || [];
+          const prevStart = prevPage[0]?.stage_order ?? 1;
+          const prevEnd = prevPage[prevPage.length - 1]?.stage_order ?? prevStart;
+          return (
+            <div className="relative z-20 max-w-sm mx-auto pb-8 px-4 -mt-4">
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  switchMap(safeMapIndex - 1);
+                }}
+                className="w-full rounded-2xl border border-[#ECECF6] dark:border-[#2B2944] bg-white/90 dark:bg-[#1B1A2E]/90 hover:border-[#6949FF]/50 backdrop-blur-sm px-4 py-3 flex items-center justify-between gap-3 shadow-sm transition cursor-pointer"
+              >
+                <div className="flex items-center gap-3 min-w-0 text-left">
+                  <div className="w-9 h-9 rounded-xl bg-emerald-500/12 dark:bg-emerald-500/20 text-emerald-600 dark:text-emerald-300 flex items-center justify-center shrink-0">
+                    <ChevronDown className="w-5 h-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <div className="text-xs font-black text-slate-900 dark:text-white truncate">
+                      Map {safeMapIndex}/{totalMaps} · Stage {prevStart}–{prevEnd}
+                    </div>
+                    <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                      Kembali ke map sebelumnya
+                    </div>
+                  </div>
+                </div>
+                <span className="text-[11px] font-extrabold text-emerald-600 dark:text-emerald-300 shrink-0">
+                  Turun ↓
+                </span>
+              </button>
+            </div>
+          );
+        })()}
       </div>
 
       {/* Swipe-Down BottomSheet: Info Materi */}

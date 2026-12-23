@@ -1,6 +1,7 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import { QuizCoverIcon } from "./QuizCoverIcon";
 import {
   ArrowLeft,
   CheckCircle2,
@@ -176,8 +177,8 @@ export function StudySheetView({
         >
           <div className="pointer-events-none absolute -right-8 -top-8 w-28 h-28 rounded-full bg-white/15" />
           <div className="relative flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-white/25 backdrop-blur-sm flex items-center justify-center text-2xl">
-              {cover.emoji}
+            <div className="w-11 h-11 rounded-2xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
+              <QuizCoverIcon emoji={cover.emoji} variant="banner" className="w-6 h-6" />
             </div>
             <span className="text-xs font-extrabold px-3 py-1 rounded-full bg-black/20 text-white backdrop-blur-sm">
               {quiz.questions.length} Soal ·{" "}
