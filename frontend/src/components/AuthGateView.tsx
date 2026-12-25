@@ -45,14 +45,27 @@ export function AuthGateView({
       .then(setProviders)
       .catch(() => { });
 
-    // Handle OAuth implicit redirect hash (#access_token=...) if returning from Supabase OAuth
-    if (typeof window !== "undefined" && window.location.hash.includes("access_token=")) {
+    // Handle Direct Google OAuth (#id_token=...) or Supabase OAuth (#access_token=...)
+    if (typeof window !== "undefined" && window.location.hash) {
       const hash = new URLSearchParams(window.location.hash.slice(1));
+      const idToken = hash.get("id_token");
       const accessToken = hash.get("access_token");
       const providerHint =
         (localStorage.getItem("bilearn_oauth_provider") as "google" | "apple" | null) ||
         "google";
-      if (accessToken) {
+      if (idToken) {
+        setLoading(true);
+        loginOAuth("google", { id_token: idToken })
+          .then((res) => {
+            window.history.replaceState(null, "", window.location.pathname);
+            localStorage.removeItem("bilearn_oauth_provider");
+            onAuthenticated(res.user);
+          })
+          .catch((e) => {
+            setError(e instanceof Error ? e.message : "Gagal menyelesaikan login Google.");
+          })
+          .finally(() => setLoading(false));
+      } else if (accessToken) {
         setLoading(true);
         loginOAuth(providerHint, { access_token: accessToken })
           .then((res) => {
@@ -111,6 +124,25 @@ export function AuthGateView({
 
   const handleOAuthClick = async (provider: "google" | "apple") => {
     setError(null);
+    // Prefer Direct Google OAuth when GOOGLE_CLIENT_ID is configured so Google shows bilearn.online (not supabase.co)
+    if (provider === "google" && providers?.google_client_id) {
+      localStorage.setItem("bilearn_oauth_provider", "google");
+      const nonce =
+        typeof crypto !== "undefined" && crypto.randomUUID
+          ? crypto.randomUUID()
+          : `${Date.now()}_${Math.random().toString(36).slice(2)}`;
+      const params = new URLSearchParams({
+        client_id: providers.google_client_id,
+        redirect_uri: window.location.origin,
+        response_type: "id_token",
+        scope: "openid email profile",
+        nonce,
+        prompt: "select_account",
+      });
+      window.location.href = `https://accounts.google.com/o/oauth2/v2/auth?${params.toString()}`;
+      return;
+    }
+
     if (providers?.supabase_url) {
       localStorage.setItem("bilearn_oauth_provider", provider);
       const redirectTo = encodeURIComponent(window.location.origin);
