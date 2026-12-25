@@ -1,5 +1,6 @@
 import asyncio
 import json
+import math
 import re
 import uuid
 from typing import Any, AsyncGenerator, Optional
@@ -188,6 +189,238 @@ async def _call_llm_json(
                     model=model,
                     system_instruction=system_instruction,
                     prompt=prompt,
+                )
+            return _extract_json_payload(raw)
+        except Exception as exc:
+            last_error = exc
+            err_str = str(exc).lower()
+            is_rate_or_busy = any(
+                k in err_str
+                for k in (
+                    "429",
+                    "503",
+                    "502",
+                    "500",
+                    "rate",
+                    "quota",
+                    "resource_exhausted",
+                    "too many",
+                    "unavailable",
+                    "overloaded",
+                    "high demand",
+                    "temporarily",
+                )
+            )
+            is_transient = is_rate_or_busy or any(
+                k in err_str for k in ("timeout", "json", "connection", "internal")
+            )
+            if attempt < max_retries and is_transient:
+                wait_sec = 4 * (attempt + 1) if is_rate_or_busy else 2 * (attempt + 1)
+                await asyncio.sleep(wait_sec)
+                continue
+            break
+
+    raise RuntimeError(f"Gagal memanggil AI ({provider}/{model}): {last_error}")
+
+
+def _count_questions_in_stream(buffer: str, max_expected: int) -> int:
+    """Count completed question objects in a streaming JSON buffer."""
+    if not buffer:
+        return 0
+    # Each question object includes "explanation" near its end, so counting it tracks per-question completion
+    cnt = len(re.findall(r'"explanation"\s*:', buffer))
+    return min(max_expected, cnt)
+
+
+async def _stream_gemini_text(
+    api_key: str,
+    model: str,
+    system_instruction: str,
+    prompt: str,
+    on_chunk: Any,
+) -> str:
+    loop = asyncio.get_running_loop()
+    queue: asyncio.Queue[tuple[str, Any]] = asyncio.Queue()
+
+    def _worker() -> None:
+        try:
+            client = genai.Client(api_key=api_key)
+            for chunk in client.models.generate_content_stream(
+                model=model,
+                contents=prompt,
+                config=types.GenerateContentConfig(
+                    system_instruction=system_instruction,
+                    response_mime_type="application/json",
+                    temperature=0.4,
+                ),
+            ):
+                txt = getattr(chunk, "text", None)
+                if txt:
+                    loop.call_soon_threadsafe(queue.put_nowait, ("chunk", txt))
+            loop.call_soon_threadsafe(queue.put_nowait, ("done", None))
+        except Exception as exc:
+            loop.call_soon_threadsafe(queue.put_nowait, ("error", exc))
+
+    worker_task = asyncio.create_task(asyncio.to_thread(_worker))
+    parts: list[str] = []
+    try:
+        while True:
+            kind, payload = await queue.get()
+            if kind == "chunk":
+                parts.append(payload)
+                await on_chunk(payload)
+            elif kind == "error":
+                raise payload
+            elif kind == "done":
+                break
+    finally:
+        await worker_task
+    return "".join(parts)
+
+
+async def _stream_openai_compat_text(
+    base_url: str,
+    api_key: str,
+    model: str,
+    system_instruction: str,
+    prompt: str,
+    on_chunk: Any,
+    extra_headers: Optional[dict[str, str]] = None,
+) -> str:
+    headers = {
+        "Authorization": f"Bearer {api_key}",
+        "Content-Type": "application/json",
+    }
+    if extra_headers:
+        headers.update(extra_headers)
+
+    payload: dict[str, Any] = {
+        "model": model,
+        "temperature": 0.4,
+        "stream": True,
+        "messages": [
+            {"role": "system", "content": system_instruction},
+            {"role": "user", "content": prompt},
+        ],
+    }
+    if "ollama" not in base_url:
+        payload["response_format"] = {"type": "json_object"}
+
+    parts: list[str] = []
+    async with httpx.AsyncClient(timeout=180.0) as client:
+        async with client.stream("POST", f"{base_url}/chat/completions", headers=headers, json=payload) as resp:
+            if resp.status_code == 400 and "response_format" in payload:
+                await resp.aread()
+                payload.pop("response_format", None)
+                async with client.stream("POST", f"{base_url}/chat/completions", headers=headers, json=payload) as resp2:
+                    if resp2.status_code >= 400:
+                        err_body = await resp2.aread()
+                        raise RuntimeError(f"HTTP {resp2.status_code}: {err_body.decode('utf-8', 'ignore')[:300]}")
+                    async for line in resp2.aiter_lines():
+                        if not line.startswith("data:"):
+                            continue
+                        raw = line[5:].strip()
+                        if raw == "[DONE]":
+                            break
+                        try:
+                            obj = json.loads(raw)
+                            delta = (obj.get("choices") or [{}])[0].get("delta", {}).get("content")
+                            if delta:
+                                parts.append(delta)
+                                await on_chunk(delta)
+                        except Exception:
+                            continue
+                full = "".join(parts)
+                if not full.strip():
+                    raise RuntimeError("AI mengembalikan respons kosong. Silakan coba lagi.")
+                return full
+
+            if resp.status_code >= 400:
+                err_body = await resp.aread()
+                raise RuntimeError(f"HTTP {resp.status_code}: {err_body.decode('utf-8', 'ignore')[:300]}")
+
+            async for line in resp.aiter_lines():
+                if not line.startswith("data:"):
+                    continue
+                raw = line[5:].strip()
+                if raw == "[DONE]":
+                    break
+                try:
+                    obj = json.loads(raw)
+                    delta = (obj.get("choices") or [{}])[0].get("delta", {}).get("content")
+                    if delta:
+                        parts.append(delta)
+                        await on_chunk(delta)
+                except Exception:
+                    continue
+
+    full = "".join(parts)
+    if not full.strip():
+        raise RuntimeError("AI mengembalikan respons kosong. Silakan coba lagi.")
+    return full
+
+
+async def _call_llm_json_streamed(
+    prompt: str,
+    system_instruction: str,
+    settings: AppSettings,
+    on_item_count: Any,
+    max_expected: int,
+    max_retries: int = 3,
+) -> Any:
+    provider = settings.ai_provider
+    model = settings.ai_model
+    api_key = _resolve_api_key(settings)
+
+    if provider != "ollama" and not api_key:
+        raise RuntimeError(
+            f"API Key untuk provider '{provider}' belum diatur. Silakan isi di backend/.env atau halaman Settings."
+        )
+
+    last_error: Optional[Exception] = None
+    for attempt in range(max_retries + 1):
+        buf_parts: list[str] = []
+        last_cnt = 0
+
+        async def _handle_chunk(_chunk: str) -> None:
+            nonlocal last_cnt
+            buf_parts.append(_chunk)
+            cnt = _count_questions_in_stream("".join(buf_parts), max_expected)
+            if cnt > last_cnt:
+                last_cnt = cnt
+                await on_item_count(cnt)
+
+        try:
+            if provider == "gemini":
+                raw = await _stream_gemini_text(api_key, model, system_instruction, prompt, _handle_chunk)
+            elif provider == "groq":
+                raw = await _stream_openai_compat_text(
+                    "https://api.groq.com/openai/v1", api_key, model, system_instruction, prompt, _handle_chunk
+                )
+            elif provider == "openrouter":
+                raw = await _stream_openai_compat_text(
+                    "https://openrouter.ai/api/v1",
+                    api_key,
+                    model,
+                    system_instruction,
+                    prompt,
+                    _handle_chunk,
+                    extra_headers={"HTTP-Referer": "http://localhost:3000", "X-Title": "Bilearn"},
+                )
+            elif provider == "custom":
+                raw_base = (settings.custom_base_url or CUSTOM_OPENAI_BASE_URL).strip().rstrip("/")
+                if not raw_base:
+                    raise RuntimeError(
+                        "Base URL untuk Custom OpenAI-Compatible belum diatur. Isi CUSTOM_OPENAI_BASE_URL di backend/.env atau di halaman Settings."
+                    )
+                base_url = raw_base if raw_base.endswith("/v1") else f"{raw_base}/v1"
+                raw = await _stream_openai_compat_text(
+                    base_url, api_key, model, system_instruction, prompt, _handle_chunk
+                )
+            else:  # ollama
+                base = (settings.ollama_base_url or OLLAMA_BASE_URL).rstrip("/")
+                raw = await _stream_openai_compat_text(
+                    f"{base}/v1", "ollama", model, system_instruction, prompt, _handle_chunk
                 )
             return _extract_json_payload(raw)
         except Exception as exc:
@@ -708,6 +941,48 @@ def _build_batch_plan(req: GenerateQuizRequest) -> list[dict[str, Any]]:
                 part += 1
         return batches
 
+    # Equal-split for a single long document so questions cover start, middle, and end evenly
+    full_single = (valid_sections[0].text if valid_sections else req.source_text or "").strip()
+    if len(full_single) > 10000 and total >= 3:
+        n_slices = min(total, max(3, min(10, math.ceil(len(full_single) / 24000))))
+        slice_size = max(1, len(full_single) // n_slices)
+        slices: list[tuple[str, str]] = []
+        cursor = 0
+        for s_idx in range(n_slices):
+            if s_idx == n_slices - 1:
+                seg = full_single[cursor:].strip()
+            else:
+                target_end = min(len(full_single), cursor + slice_size)
+                split_at = full_single.rfind("\n\n", cursor + slice_size // 2, target_end)
+                if split_at == -1:
+                    split_at = full_single.rfind("\n", cursor + slice_size // 2, target_end)
+                end_pos = split_at if split_at > cursor else target_end
+                seg = full_single[cursor:end_pos].strip()
+                cursor = end_pos
+            if seg:
+                slices.append((f"Bagian {s_idx + 1}/{n_slices}", seg[:160000]))
+
+        if len(slices) >= 2:
+            base_q, rem_q = divmod(total, len(slices))
+            for idx_sl, (sl_label, sl_text) in enumerate(slices):
+                quota = base_q + (1 if idx_sl < rem_q else 0)
+                if quota <= 0:
+                    continue
+                rem = quota
+                while rem > 0:
+                    take = min(rem, 20)
+                    batches.append(
+                        {
+                            "count": take,
+                            "topics": [],
+                            "label": f"{sl_label} ({take} soal)",
+                            "source_text_override": sl_text,
+                            "source_name": sl_label,
+                        }
+                    )
+                    rem -= take
+            return batches
+
     remaining = total
     batch_num = 1
     while remaining > 0:
@@ -884,7 +1159,42 @@ Format JSON wajib:
 {batch_source}
 """
 
-        data = await _call_llm_json(user_prompt, system_prompt, settings)
+        progress_q: asyncio.Queue[Optional[int]] = asyncio.Queue()
+
+        async def _on_stream_q(in_batch_cnt: int) -> None:
+            await progress_q.put(in_batch_cnt)
+
+        async def _run_batch() -> Any:
+            try:
+                return await _call_llm_json_streamed(
+                    user_prompt,
+                    system_prompt,
+                    settings,
+                    _on_stream_q,
+                    max_expected=batch["count"],
+                )
+            finally:
+                await progress_q.put(None)
+
+        batch_task = asyncio.create_task(_run_batch())
+        while True:
+            in_batch_cnt = await progress_q.get()
+            if in_batch_cnt is None:
+                break
+            live_done = min(target_total, len(all_questions) + in_batch_cnt)
+            yield {
+                "event": "progress",
+                "data": {
+                    "batch": idx,
+                    "total_batches": total_batches,
+                    "label": batch["label"],
+                    "generated_so_far": live_done,
+                    "target_total": target_total,
+                    "message": f"Menyusun soal {live_done}/{target_total} (Batch {idx}/{total_batches})...",
+                },
+            }
+
+        data = await batch_task
         if not suggested_title and data.get("title"):
             suggested_title = str(data["title"]).strip()
         if not source_summary and data.get("summary"):

@@ -217,23 +217,37 @@ body {
     text-shadow: none !important;
   }
 
+  /* Clean, borderless exam-paper layout (soal ujian biasa) */
   .card-surface,
   .print-card,
   .print-bw-box {
     background: #ffffff !important;
-    border: 1px solid #9ca3af !important;
+    border: none !important;
+    border-radius: 0 !important;
+    padding-left: 0 !important;
+    padding-right: 0 !important;
   }
 
-  /* Subtle clean border for options / sub-boxes in B&W */
+  article,
+  .print-card {
+    padding-top: 8px !important;
+    padding-bottom: 14px !important;
+  }
+
+  /* Strip all box borders inside questions & options for a clean exam sheet */
   article div[class*="border"],
-  .print-card div[class*="border"] {
-    border-color: #d1d5db !important;
+  article span[class*="border"],
+  .print-card div[class*="border"],
+  .print-card span[class*="border"] {
+    border: none !important;
+    border-radius: 0 !important;
   }
 
-  /* Highlight correct option cleanly in B&W with bold dark border */
+  /* Highlight correct option cleanly with bold & underline (no box border) */
   .print-correct-option {
-    border: 2px solid #000000 !important;
+    border: none !important;
     font-weight: 800 !important;
+    text-decoration: underline !important;
   }
 
   /* Prevent any question card, visual, or section from splitting across pages */

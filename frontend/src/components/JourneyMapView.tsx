@@ -8,22 +8,32 @@ import {
   CheckCircle2,
   ChevronDown,
   ChevronUp,
+  Clock,
   Crown,
   Info,
   Loader2,
   Lock,
   Navigation,
+  Pencil,
   Play,
   Quote,
   Sparkles,
   Star,
+  StopCircle,
   Trophy,
 } from "lucide-react";
 import { BottomSheet } from "./BottomSheet";
 import { MathText } from "./MathText";
 import { QuizCoverIcon } from "./QuizCoverIcon";
-import { hasQuestionVisual, QuestionVisual } from "./QuestionVisual";
+import { QuizQuestionEditor } from "./QuizQuestionEditor";
+import { ExplanationImages, hasQuestionVisual, QuestionVisual } from "./QuestionVisual";
 import { getQuiz, startJourneyStage } from "@/lib/api";
+import {
+  estimateStageRemaining,
+  formatEtaClock,
+  formatEtaRemaining,
+  recordTimingSample,
+} from "@/lib/etaEstimator";
 import { getQuizCover } from "@/lib/quizCover";
 import type { Journey, JourneyStage, QuizSet } from "@/lib/types";
 
@@ -31,6 +41,15 @@ interface JourneyMapViewProps {
   journey: Journey;
   onStartStageQuiz: (quiz: QuizSet, journey: Journey, stage: JourneyStage) => void;
   onOpenStageStudySheet: (quizId: string) => void;
+  bgStageGen?: {
+    active: boolean;
+    journeyId: string;
+    stageId: string;
+    elapsedSec: number;
+    attemptInfo: string | null;
+  } | null;
+  onLaunchStage?: (journey: Journey, stage: JourneyStage) => void;
+  onCancelStageLaunch?: () => void;
 }
 
 function buildMapPages(stages: JourneyStage[], pageSize = STAGES_PER_MAP): JourneyStage[][] {
@@ -197,15 +216,25 @@ function BossArenaBadge({
 export function JourneyMapView({
   journey,
   onStartStageQuiz,
+  bgStageGen,
+  onLaunchStage,
+  onCancelStageLaunch,
 }: JourneyMapViewProps) {
   const [armedStageId, setArmedStageId] = useState<string | null>(null);
   const [infoModalStage, setInfoModalStage] = useState<JourneyStage | null>(null);
   const [studySheetStage, setStudySheetStage] = useState<JourneyStage | null>(null);
   const [studySheetQuiz, setStudySheetQuiz] = useState<QuizSet | null>(null);
   const [loadingStudySheet, setLoadingStudySheet] = useState(false);
+  const [editWarnStage, setEditWarnStage] = useState<JourneyStage | null>(null);
+  const [editStage, setEditStage] = useState<JourneyStage | null>(null);
+  const [editStageQuiz, setEditStageQuiz] = useState<QuizSet | null>(null);
+  const [loadingEditStage, setLoadingEditStage] = useState(false);
   const [stageStatsOpen, setStageStatsOpen] = useState(true);
   const [skipConfirmStage, setSkipConfirmStage] = useState<JourneyStage | null>(null);
   const [startingId, setStartingId] = useState<string | null>(null);
+  const [startingStage, setStartingStage] = useState<JourneyStage | null>(null);
+  const [stageElapsedSec, setStageElapsedSec] = useState(0);
+  const [stageAttemptInfo, setStageAttemptInfo] = useState<string | null>(null);
   const [currentMapIndex, setCurrentMapIndex] = useState<number>(0);
   const [stageErrorModal, setStageErrorModal] = useState<{
     stage: JourneyStage;
@@ -215,6 +244,8 @@ export function JourneyMapView({
 
   const activeNodeRef = useRef<HTMLDivElement | null>(null);
   const toastTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stageAbortRef = useRef<AbortController | null>(null);
+  const stageCancelledRef = useRef(false);
 
   const cover = getQuizCover(journey.id, journey.title);
   const journeySeed = hashJourneySeed(`${journey.id}:${journey.title}`);
@@ -257,7 +288,7 @@ export function JourneyMapView({
     ({ stage }) => stage.id === armedStageId && stage.stage_type === "boss"
   );
   const activeStageId =
-    stagesAsc.find((s) => s.status === "unlocked")?.id ||
+    [...stagesAsc].reverse().find((s) => s.status === "unlocked")?.id ||
     firstUnfinished?.id ||
     stagesAsc[0]?.id;
 
@@ -287,8 +318,22 @@ export function JourneyMapView({
   }, [journey.id]);
 
   useEffect(() => {
+    if (!startingStage) {
+      setStageElapsedSec(0);
+      return;
+    }
+    const startedAt = Date.now();
+    setStageElapsedSec(0);
+    const id = setInterval(() => {
+      setStageElapsedSec(Math.floor((Date.now() - startedAt) / 1000));
+    }, 1000);
+    return () => clearInterval(id);
+  }, [startingStage]);
+
+  useEffect(() => {
     return () => {
       if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+      stageAbortRef.current?.abort();
     };
   }, []);
 
@@ -298,36 +343,129 @@ export function JourneyMapView({
     toastTimerRef.current = setTimeout(() => setToastMsg(null), 2800);
   };
 
+  const activeGenStageId =
+    bgStageGen && bgStageGen.active && bgStageGen.journeyId === journey.id
+      ? bgStageGen.stageId
+      : startingId;
+  const activeGenStage =
+    bgStageGen && bgStageGen.active && bgStageGen.journeyId === journey.id
+      ? stagesAsc.find((s) => s.id === bgStageGen.stageId) || null
+      : startingStage;
+  const effectiveElapsedSec =
+    bgStageGen && bgStageGen.active && bgStageGen.journeyId === journey.id
+      ? bgStageGen.elapsedSec
+      : stageElapsedSec;
+  const effectiveAttemptInfo =
+    bgStageGen && bgStageGen.active && bgStageGen.journeyId === journey.id
+      ? bgStageGen.attemptInfo
+      : stageAttemptInfo;
+
+  const cancelStageLaunch = () => {
+    if (onCancelStageLaunch) {
+      onCancelStageLaunch();
+      return;
+    }
+    stageCancelledRef.current = true;
+    stageAbortRef.current?.abort();
+    setStartingId(null);
+    setStartingStage(null);
+    setStageAttemptInfo(null);
+  };
+
   const launchStage = async (stage: JourneyStage) => {
     setSkipConfirmStage(null);
     setStageErrorModal(null);
+    if (onLaunchStage) {
+      onLaunchStage(journey, stage);
+      return;
+    }
     setStartingId(stage.id);
+    setStageAttemptInfo(null);
+    stageCancelledRef.current = false;
+
+    const needsGeneration = !stage.quiz_id;
+    if (needsGeneration) {
+      setStartingStage(stage);
+    }
+
     const maxAttempts = 3;
+    const genStartMs = Date.now();
     try {
       let lastErr: unknown = null;
       for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+        if (stageCancelledRef.current) return;
+        const controller = new AbortController();
+        stageAbortRef.current = controller;
         try {
           if (attempt > 1) {
-            showToast(`Mencoba ulang membuat soal (${attempt}/${maxAttempts})...`);
+            setStageAttemptInfo(`Mencoba ulang (${attempt}/${maxAttempts})...`);
           }
-          const quiz = await startJourneyStage(journey.id, stage.id);
+          const quiz = await startJourneyStage(journey.id, stage.id, controller.signal);
+          if (stageCancelledRef.current) return;
+          if (needsGeneration) {
+            recordTimingSample(
+              "stage",
+              (Date.now() - genStartMs) / 1000,
+              Math.max(1, quiz.questions.length || stage.question_count),
+              journey.visual_mode !== "none"
+            );
+          }
           onStartStageQuiz(quiz, journey, stage);
           return;
         } catch (e) {
+          if (stageCancelledRef.current || (e as Error).name === "AbortError") {
+            return;
+          }
           lastErr = e;
           if (attempt < maxAttempts) {
             await new Promise((r) => setTimeout(r, 1500 * attempt));
           }
         }
       }
-      setStageErrorModal({
-        stage,
-        message:
-          lastErr instanceof Error ? lastErr.message : "Gagal menyiapkan soal Stage ini.",
-      });
+      if (!stageCancelledRef.current) {
+        setStageErrorModal({
+          stage,
+          message:
+            lastErr instanceof Error ? lastErr.message : "Gagal menyiapkan soal Stage ini.",
+        });
+      }
     } finally {
       setStartingId(null);
+      setStartingStage(null);
+      setStageAttemptInfo(null);
     }
+  };
+
+  const openEditStage = async (stage: JourneyStage) => {
+    setEditWarnStage(null);
+    if (!stage.quiz_id) {
+      showToast("Mainkan Stage ini dulu untuk membuat soal sebelum mengedit.");
+      return;
+    }
+    setEditStage(stage);
+    setEditStageQuiz(null);
+    setLoadingEditStage(true);
+    try {
+      const full = await getQuiz(stage.quiz_id);
+      setEditStageQuiz(full);
+    } catch {
+      showToast("Gagal memuat soal Stage ini untuk diedit.");
+      setEditStage(null);
+    } finally {
+      setLoadingEditStage(false);
+    }
+  };
+
+  const handleRequestEditStage = (stage: JourneyStage) => {
+    if (!stage.quiz_id) {
+      showToast("Mainkan Stage ini dulu untuk membuat soal sebelum mengedit.");
+      return;
+    }
+    if (stage.status !== "completed") {
+      setEditWarnStage(stage);
+      return;
+    }
+    openEditStage(stage);
   };
 
   const openStudySheetForStage = async (stage: JourneyStage) => {
@@ -350,7 +488,7 @@ export function JourneyMapView({
   };
 
   const handleNodeClick = (stage: JourneyStage) => {
-    if (startingId) return;
+    if (activeGenStageId) return;
     if (armedStageId !== stage.id) {
       setArmedStageId(stage.id);
       return;
@@ -375,7 +513,7 @@ export function JourneyMapView({
           e.stopPropagation();
           activeNodeRef.current?.scrollIntoView({ behavior: "smooth", block: "center" });
         }}
-        className={`sticky top-14 sm:top-16 z-40 relative overflow-hidden px-4 sm:px-6 py-3.5 text-slate-900 dark:text-white border-b border-black/5 dark:border-white/10 shadow-sm ${biome.headerBg}`}>
+        className={`sticky top-[calc(3.5rem+env(safe-area-inset-top,0px))] sm:top-[calc(4rem+env(safe-area-inset-top,0px))] z-40 relative overflow-hidden px-4 sm:px-6 py-3.5 text-slate-900 dark:text-white border-b border-black/5 dark:border-white/10 shadow-sm ${biome.headerBg}`}>
         <div
           aria-hidden="true"
           className="pointer-events-none select-none absolute right-4 bottom-1 opacity-15 rotate-12"
@@ -689,7 +827,7 @@ export function JourneyMapView({
             const isBoss = stage.stage_type === "boss";
             const isCompleted = stage.status === "completed";
             const isUnlocked = stage.status === "unlocked";
-            const isStarting = startingId === stage.id;
+            const isStarting = activeGenStageId === stage.id;
             const chapterLabel = chapterMarkerById.get(stage.id);
             const markerOnLeft = x >= CENTER_X;
 
@@ -727,8 +865,9 @@ export function JourneyMapView({
                 key={stage.id}
                 ref={stage.id === activeStageId ? activeNodeRef : undefined}
                 style={{ left: x, top: y }}
-                className={`absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center ${isArmed ? "z-30" : "z-10"
-                  }`}
+                className={`absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center ${
+                  activeGenStage?.id === stage.id ? "z-40" : isArmed ? "z-30" : "z-10"
+                }`}
                 onClick={(e) => e.stopPropagation()}
               >
                 {/* Chapter / Section Divider Badge beside the stage */}
@@ -793,7 +932,7 @@ export function JourneyMapView({
                   )}
                   <button
                     type="button"
-                    disabled={startingId !== null}
+                    disabled={activeGenStageId !== null}
                     onClick={() => handleNodeClick(stage)}
                     className="journey-puck-wrap relative w-[84px] h-[82px] cursor-pointer focus:outline-none"
                     title={isArmed ? `Klik lagi untuk mulai Stage ${stage.stage_order}` : stage.title}
@@ -826,7 +965,7 @@ export function JourneyMapView({
                   </button>
                 </div>
 
-                {/* Stars + Compact Stage Title */}
+                {/* Stars + Compact Stage Title OR Inline Generating ETA + Cancel below button */}
                 <div className="mt-2.5 flex flex-col items-center gap-0.5">
                   <div className="flex items-center gap-0.5">
                     {[1, 2, 3].map((n) => (
@@ -839,14 +978,50 @@ export function JourneyMapView({
                       />
                     ))}
                   </div>
-                  <span
-                    className={`px-3 py-1 rounded-xl text-[11px] font-extrabold max-w-[172px] truncate transition-colors ${isArmed
-                        ? "bg-[#1F9D6B] text-white shadow-sm"
-                        : "bg-white/90 dark:bg-[#1B1A2E]/90 text-slate-700 dark:text-slate-200 border border-[#ECECF6] dark:border-[#2B2944]"
-                      }`}
-                  >
-                    {isArmed ? "Ketuk lagi untuk Mulai!" : `${stage.stage_order}. ${stage.title}`}
-                  </span>
+                  {activeGenStage?.id === stage.id ? (() => {
+                    const eta = estimateStageRemaining(
+                      activeGenStage.question_count,
+                      journey.visual_mode !== "none",
+                      activeGenStage.key_points.length === 0 && activeGenStage.stage_type !== "boss",
+                      effectiveElapsedSec
+                    );
+                    return (
+                      <div className="mt-1 rounded-xl border border-[#6949FF]/35 bg-white/95 dark:bg-[#1B1A2E]/95 backdrop-blur-sm shadow-lg px-3 py-2 flex flex-col items-center gap-1.5 whitespace-nowrap">
+                        <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                          <Clock className="w-3 h-3 text-[#6949FF] dark:text-[#C4B5FF]" />
+                          <span>{formatEtaClock(effectiveElapsedSec)}</span>
+                          <span className="text-slate-400">·</span>
+                          <span className="text-[#6949FF] dark:text-[#C4B5FF]">
+                            {eta.remainingSec > 0
+                              ? formatEtaRemaining(eta.remainingSec)
+                              : "Hampir selesai..."}
+                          </span>
+                        </div>
+                        {effectiveAttemptInfo && (
+                          <div className="text-[10px] font-bold text-amber-500">
+                            {effectiveAttemptInfo}
+                          </div>
+                        )}
+                        <button
+                          type="button"
+                          onClick={cancelStageLaunch}
+                          className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-extrabold cursor-pointer transition"
+                        >
+                          <StopCircle className="w-3 h-3" />
+                          <span>Batalkan</span>
+                        </button>
+                      </div>
+                    );
+                  })() : (
+                    <span
+                      className={`px-3 py-1 rounded-xl text-[11px] font-extrabold max-w-[172px] truncate transition-colors ${isArmed
+                          ? "bg-[#1F9D6B] text-white shadow-sm"
+                          : "bg-white/90 dark:bg-[#1B1A2E]/90 text-slate-700 dark:text-slate-200 border border-[#ECECF6] dark:border-[#2B2944]"
+                        }`}
+                    >
+                      {isArmed ? "Ketuk lagi untuk Mulai!" : `${stage.stage_order}. ${stage.title}`}
+                    </span>
+                  )}
                 </div>
               </div>
             );
@@ -956,6 +1131,22 @@ export function JourneyMapView({
             : undefined
         }
         title={studySheetStage?.title}
+        headerAction={
+          studySheetStage ? (
+            <button
+              type="button"
+              onClick={() => {
+                const target = studySheetStage;
+                setStudySheetStage(null);
+                handleRequestEditStage(target);
+              }}
+              className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-xl bg-[#6949FF]/12 hover:bg-[#6949FF]/20 text-[#6949FF] dark:text-[#C4B5FF] text-xs font-extrabold transition cursor-pointer"
+            >
+              <Pencil className="w-3.5 h-3.5" />
+              <span>Edit</span>
+            </button>
+          ) : undefined
+        }
         maxWidthClass="sm:max-w-2xl"
       >
         {loadingStudySheet ? (
@@ -1100,6 +1291,7 @@ export function JourneyMapView({
                 <div className="text-xs text-slate-600 dark:text-slate-300 pt-2 border-t border-[#ECECF6] dark:border-[#2B2944]">
                   <strong className="text-slate-900 dark:text-white">Pembahasan: </strong>
                   <MathText text={q.explanation} />
+                  <ExplanationImages images={q.explanation_images} />
                 </div>
 
                 {q.source_excerpt && (
@@ -1111,6 +1303,77 @@ export function JourneyMapView({
               </div>
             ))}
           </div>
+        ) : null}
+      </BottomSheet>
+
+      {/* Edit Stage Unfinished Warning Modal */}
+      {editWarnStage && (
+        <div
+          className="fixed inset-0 z-50 bg-black/65 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setEditWarnStage(null)}
+        >
+          <div
+            className="w-full max-w-sm card-surface rounded-2xl p-5 sm:p-6 space-y-4 shadow-2xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="w-11 h-11 rounded-xl bg-amber-500/15 text-amber-500 flex items-center justify-center">
+              <AlertTriangle className="w-5 h-5" />
+            </div>
+            <div className="space-y-1">
+              <h3 className="text-base font-black text-slate-900 dark:text-white">
+                Stage {editWarnStage.stage_order} Belum Selesai
+              </h3>
+              <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+                Sebaiknya selesaikan Stage ini dulu agar tidak membocorkan kunci jawaban. Yakin ingin tetap mengedit soalnya sekarang?
+              </p>
+            </div>
+            <div className="grid grid-cols-2 gap-2.5 pt-1">
+              <button
+                type="button"
+                onClick={() => setEditWarnStage(null)}
+                className="h-10 rounded-xl border border-[#ECECF6] dark:border-[#2B2944] bg-[#F8F9FE] dark:bg-[#141326] text-xs font-extrabold text-slate-700 dark:text-slate-200 cursor-pointer"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                onClick={() => openEditStage(editWarnStage)}
+                className="h-10 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold shadow-[0_3px_0_#B45309] active:translate-y-0.5 cursor-pointer"
+              >
+                Tetap Edit
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Swipe-Down BottomSheet: Edit Soal Stage */}
+      <BottomSheet
+        open={Boolean(editStage)}
+        onClose={() => setEditStage(null)}
+        subtitle={editStage ? `Stage ${editStage.stage_order} · Edit Soal` : undefined}
+        title={editStage?.title || "Edit Soal Stage"}
+        maxWidthClass="max-w-2xl"
+      >
+        {loadingEditStage ? (
+          <div className="py-12 flex flex-col items-center justify-center gap-3 text-slate-500 dark:text-slate-400">
+            <Loader2 className="w-7 h-7 animate-spin text-[#6949FF]" />
+            <span className="text-xs font-bold">Memuat soal Stage...</span>
+          </div>
+        ) : editStageQuiz ? (
+          <QuizQuestionEditor
+            quiz={editStageQuiz}
+            allowTitleEdit={false}
+            onSaved={(updated) => {
+              setEditStageQuiz(updated);
+              if (studySheetQuiz && studySheetQuiz.id === updated.id) {
+                setStudySheetQuiz(updated);
+              }
+              setEditStage(null);
+              showToast("Perubahan soal Stage berhasil disimpan!");
+            }}
+            onCancel={() => setEditStage(null)}
+          />
         ) : null}
       </BottomSheet>
 

@@ -46,8 +46,10 @@ export interface QuizQuestion {
   topic_title?: string | null;
   visual_kind?: VisualKind | null;
   visual_data_url?: string | null;
+  visual_urls?: string[];
   visual_svg?: string | null;
   visual_caption?: string | null;
+  explanation_images?: string[];
 }
 
 export interface QuizSet {

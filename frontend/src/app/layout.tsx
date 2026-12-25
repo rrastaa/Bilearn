@@ -19,7 +19,7 @@ export const metadata: Metadata = {
     "Ubah PDF, DOCX, PPTX, Excel, dan catatan materi menjadi kuis interaktif ala Kahoot dengan KaTeX, grafik matplotlib, SVG, dan Auto-Plan 100% materi.",
   appleWebApp: {
     capable: true,
-    statusBarStyle: "black-translucent",
+    statusBarStyle: "default",
   },
 };
 

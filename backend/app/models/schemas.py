@@ -51,8 +51,10 @@ class QuizQuestion(BaseModel):
     topic_title: Optional[str] = None
     visual_kind: Optional[VisualKind] = None
     visual_data_url: Optional[str] = None
+    visual_urls: list[str] = Field(default_factory=list)
     visual_svg: Optional[str] = None
     visual_caption: Optional[str] = None
+    explanation_images: list[str] = Field(default_factory=list)
 
 
 class QuizSet(BaseModel):
@@ -270,6 +272,7 @@ class CreateJourneyRequest(BaseModel):
     question_types: list[QuestionTypeItem] = Field(default_factory=lambda: ["mcq", "true_false"])
     visual_mode: VisualMode = "auto"
     questions_per_stage: int = 8
+    stage_count: int = 0
     custom_instructions: str = ""
     pdf_images: list[ExtractedImage] = Field(default_factory=list)
 

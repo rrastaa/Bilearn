@@ -22,7 +22,7 @@ import {
   XCircle,
 } from "lucide-react";
 import { MathText } from "./MathText";
-import { hasQuestionVisual, QuestionVisual } from "./QuestionVisual";
+import { ExplanationImages, hasQuestionVisual, QuestionVisual } from "./QuestionVisual";
 import { gradeEssayAnswer } from "@/lib/api";
 import {
   clearPlaySession,
@@ -1110,6 +1110,7 @@ export function QuizArenaView({
               <div>
                 <span className="font-bold text-slate-900 dark:text-white">Pembahasan: </span>
                 <MathText text={currentQ.explanation} />
+                <ExplanationImages images={currentQ.explanation_images} />
               </div>
               {currentQ.source_excerpt && (
                 <div className="rounded-xl bg-slate-100 dark:bg-slate-950/80 border border-slate-200 dark:border-slate-800 p-3 text-xs text-slate-600 dark:text-slate-400 flex items-start gap-2">
@@ -1134,7 +1135,7 @@ export function QuizArenaView({
 
       {/* Mobile Sticky Bottom Next Button after answering */}
       {answered && (
-        <div className="sm:px-48 fixed bottom-0 inset-x-0 z-30 border-t border-[#ECECF6] dark:border-[#2B2944] bg-white/95 dark:bg-[#1B1A2E]/95 backdrop-blur-md p-3 pb-safe">
+        <div className="lg:px-32 fixed bottom-0 inset-x-0 z-30 border-t border-[#ECECF6] dark:border-[#2B2944] bg-white/95 dark:bg-[#1B1A2E]/95 backdrop-blur-md p-3 md:pb-4">
           <button
             type="button"
             onClick={handleNext}

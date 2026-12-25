@@ -12,6 +12,7 @@ import {
   ChevronUp,
   Clock,
   Compass,
+  Crown,
   FileText,
   Image as ImageIcon,
   Layers,
@@ -36,6 +37,13 @@ import {
   streamGenerateQuiz,
 } from "@/lib/api";
 import { TimerSelector } from "./TimerSelector";
+import {
+  estimateGeneratingRemaining,
+  estimatePlanningRemaining,
+  formatEtaClock,
+  formatEtaRemaining,
+  recordTimingSample,
+} from "@/lib/etaEstimator";
 import type {
   AppSettings,
   Difficulty,
@@ -148,6 +156,8 @@ export function QuizGeneratorView({
   const [countMode, setCountMode] = useState<"fixed" | "all_material">("fixed");
   const [journeyCountMode, setJourneyCountMode] = useState<"auto" | "manual">("auto");
   const [journeyStageCount, setJourneyStageCount] = useState<number>(8);
+  const [journeyTotalStageMode, setJourneyTotalStageMode] = useState<"auto" | "manual">("auto");
+  const [journeyTotalStages, setJourneyTotalStages] = useState<number>(6);
   const [creatingJourney, setCreatingJourney] = useState(false);
   const [timerSeconds, setTimerSeconds] = useState<number>(settings.timer_seconds);
   const [timerMode, setTimerMode] = useState<TimerMode>(settings.timer_mode || "per_question");
@@ -193,9 +203,13 @@ export function QuizGeneratorView({
   const [autoRetry, setAutoRetry] = useState(false);
   const [retryCountdown, setRetryCountdown] = useState<number | null>(null);
   const [retryAttempt, setRetryAttempt] = useState(0);
+  const [elapsedSec, setElapsedSec] = useState(0);
 
   const abortRef = useRef<AbortController | null>(null);
+  const planningAbortRef = useRef<AbortController | null>(null);
   const autoRetryDisabledRef = useRef<boolean>(false);
+  const stageHoldTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const stageHoldIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const stepRef = useRef<WizardStep>(step);
   const isActiveRef = useRef<boolean>(isActive);
@@ -206,6 +220,36 @@ export function QuizGeneratorView({
   isActiveRef.current = isActive;
   isBusyRef.current = generating || planning || creatingJourney;
   onExitCreateRef.current = onExitCreate;
+
+  const isRunningGen = generating || planning || creatingJourney;
+  useEffect(() => {
+    if (!isRunningGen) {
+      setElapsedSec(0);
+      return;
+    }
+    const startedAt = Date.now();
+    setElapsedSec(0);
+    const id = setInterval(() => {
+      setElapsedSec(Math.floor((Date.now() - startedAt) / 1000));
+    }, 1000);
+    return () => clearInterval(id);
+  }, [isRunningGen]);
+
+  const formatClock = formatEtaClock;
+  const formatRemaining = formatEtaRemaining;
+
+  const getPlanningEta = () =>
+    estimatePlanningRemaining(charCount, elapsedSec, creatingJourney);
+
+  const getGeneratingEta = () => {
+    if (!progress) return { remainingSec: 0, calibrated: false };
+    return estimateGeneratingRemaining(
+      visualMode !== "none",
+      elapsedSec,
+      progress.generated_so_far,
+      progress.target_total
+    );
+  };
 
   const navigateStep = (nextStep: WizardStep) => {
     const current = stepRef.current;
@@ -467,30 +511,49 @@ export function QuizGeneratorView({
       autoRetryDisabledRef.current = false;
     }
     navigateStep(4);
+    const controller = new AbortController();
+    planningAbortRef.current = controller;
     setCreatingJourney(true);
+    const journeyStartMs = Date.now();
     try {
-      const journey = await createJourney({
-        title: title.trim() || undefined,
-        source_text: source,
-        source_sections: getEffectiveSourceSections(),
-        source_mode: sourceMode,
-        difficulty,
-        question_type: questionTypes.join(","),
-        question_types: questionTypes,
-        visual_mode: visualMode,
-        questions_per_stage:
-          journeyCountMode === "auto"
-            ? 0
-            : Math.max(3, Math.min(25, journeyStageCount || 8)),
-        custom_instructions: customInstructions,
-        pdf_images: pdfImages,
-      });
+      const journey = await createJourney(
+        {
+          title: title.trim() || undefined,
+          source_text: source,
+          source_sections: getEffectiveSourceSections(),
+          source_mode: sourceMode,
+          difficulty,
+          question_type: questionTypes.join(","),
+          question_types: questionTypes,
+          visual_mode: visualMode,
+          questions_per_stage:
+            journeyCountMode === "auto"
+              ? 0
+              : Math.max(3, Math.min(25, journeyStageCount || 8)),
+          stage_count:
+            journeyTotalStageMode === "auto"
+              ? 0
+              : Math.max(2, Math.min(maxManualStages, journeyTotalStages || 6)),
+          custom_instructions: customInstructions,
+          pdf_images: pdfImages,
+        },
+        controller.signal
+      );
+      const effectiveKChars = Math.min(Math.max(500, source.length), 12 * 24000) / 1000;
+      recordTimingSample("journey", (Date.now() - journeyStartMs) / 1000, effectiveKChars);
       resetWizardToStart();
       onJourneyCreated?.(journey, timerSeconds, timerMode);
     } catch (e) {
-      const msg = e instanceof Error ? e.message : "Gagal membuat Peta Journey.";
-      setError(msg);
-      scheduleAutoRetryIfNeeded(msg);
+      if ((e as Error).name === "AbortError") {
+        autoRetryDisabledRef.current = true;
+        setAutoRetry(false);
+        setRetryCountdown(null);
+        setError("Pembuatan Peta Journey dibatalkan.");
+      } else {
+        const msg = e instanceof Error ? e.message : "Gagal membuat Peta Journey.";
+        setError(msg);
+        scheduleAutoRetryIfNeeded(msg);
+      }
     } finally {
       setCreatingJourney(false);
     }
@@ -512,19 +575,26 @@ export function QuizGeneratorView({
       autoRetryDisabledRef.current = false;
     }
     navigateStep(4);
+    const controller = new AbortController();
+    planningAbortRef.current = controller;
     setPlanning(true);
+    const blueprintStartMs = Date.now();
     try {
-      const bp = await planBlueprint({
-        source_text: source,
-        source_sections: getEffectiveSourceSections(),
-        source_mode: sourceMode,
-        difficulty,
-        question_type: questionTypes.join(","),
-        question_types: questionTypes,
-        visual_mode: visualMode,
-        custom_instructions: customInstructions,
-        pdf_images: pdfImages,
-      });
+      const bp = await planBlueprint(
+        {
+          source_text: source,
+          source_sections: getEffectiveSourceSections(),
+          source_mode: sourceMode,
+          difficulty,
+          question_type: questionTypes.join(","),
+          question_types: questionTypes,
+          visual_mode: visualMode,
+          custom_instructions: customInstructions,
+          pdf_images: pdfImages,
+        },
+        controller.signal
+      );
+      recordTimingSample("blueprint", (Date.now() - blueprintStartMs) / 1000, Math.max(500, source.length) / 1000);
       setBlueprint(bp);
       setAutoRetry(false);
       setRetryCountdown(null);
@@ -532,9 +602,16 @@ export function QuizGeneratorView({
         setTitle(bp.suggested_title);
       }
     } catch (e) {
-      const msg = e instanceof Error ? e.message : "Gagal membuat blueprint materi.";
-      setError(msg);
-      scheduleAutoRetryIfNeeded(msg);
+      if ((e as Error).name === "AbortError") {
+        autoRetryDisabledRef.current = true;
+        setAutoRetry(false);
+        setRetryCountdown(null);
+        setError("Analisis materi dibatalkan.");
+      } else {
+        const msg = e instanceof Error ? e.message : "Gagal membuat blueprint materi.";
+        setError(msg);
+        scheduleAutoRetryIfNeeded(msg);
+      }
     } finally {
       setPlanning(false);
     }
@@ -603,6 +680,7 @@ export function QuizGeneratorView({
     abortRef.current = controller;
     setGenerating(true);
 
+    const genStartMs = Date.now();
     const existingQs = isResume ? [...partialQuestions] : [];
     const startBatch = isResume && resumeContext ? resumeContext.nextBatch : 1;
 
@@ -677,6 +755,13 @@ export function QuizGeneratorView({
             );
           },
           onComplete: (quiz) => {
+            const generatedNow = Math.max(1, quiz.questions.length - existingQs.length);
+            recordTimingSample(
+              "generate",
+              (Date.now() - genStartMs) / 1000,
+              generatedNow,
+              visualMode !== "none"
+            );
             setGenerating(false);
             resetWizardToStart();
             onQuizGenerated(quiz, timerSeconds, timerMode);
@@ -741,6 +826,15 @@ export function QuizGeneratorView({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [autoRetry, retryCountdown, generating, planning, creatingJourney]);
 
+  const handleCancelPlanning = () => {
+    autoRetryDisabledRef.current = true;
+    setAutoRetry(false);
+    setRetryCountdown(null);
+    planningAbortRef.current?.abort();
+    setPlanning(false);
+    setCreatingJourney(false);
+  };
+
   const handleCancelGeneration = () => {
     autoRetryDisabledRef.current = true;
     setAutoRetry(false);
@@ -787,6 +881,40 @@ export function QuizGeneratorView({
   };
 
   const charCount = getEffectiveSourceText().length;
+  const maxManualStages = Math.max(
+    2,
+    Math.min(100, Math.floor(Math.max(2400, charCount) / 1200))
+  );
+
+  useEffect(() => {
+    setJourneyTotalStages((n) => Math.max(2, Math.min(maxManualStages, n)));
+  }, [maxManualStages]);
+
+  const stopStageHold = () => {
+    if (stageHoldTimerRef.current) {
+      clearTimeout(stageHoldTimerRef.current);
+      stageHoldTimerRef.current = null;
+    }
+    if (stageHoldIntervalRef.current) {
+      clearInterval(stageHoldIntervalRef.current);
+      stageHoldIntervalRef.current = null;
+    }
+  };
+
+  useEffect(() => {
+    return () => stopStageHold();
+  }, []);
+
+  const startStageHold = (delta: 1 | -1) => {
+    stopStageHold();
+    setJourneyTotalStageMode("manual");
+    const stepOnce = () =>
+      setJourneyTotalStages((n) => Math.max(2, Math.min(maxManualStages, n + delta)));
+    stepOnce();
+    stageHoldTimerRef.current = setTimeout(() => {
+      stageHoldIntervalRef.current = setInterval(stepOnce, 70);
+    }, 320);
+  };
   const sourceCount = getEffectiveSourceSections().length;
   const stepLabels = [
     { num: 1 as WizardStep, title: "Mode" },
@@ -798,7 +926,7 @@ export function QuizGeneratorView({
   return (
     <div className="max-w-2xl mx-auto space-y-6">
       {/* Sticky Guided Wizard Progress Header (always follows on scroll) */}
-      <div className="sticky top-14 sm:top-16 z-20 -mx-3 sm:-mx-4 px-3 sm:px-4 py-3 bg-[#F8F9FE]/92 dark:bg-[#121121]/92 backdrop-blur-md border-b border-[#ECECF6] dark:border-[#2B2944] space-y-2.5">
+      <div className="sticky top-[calc(3.5rem+env(safe-area-inset-top,0px))] sm:top-[calc(4rem+env(safe-area-inset-top,0px))] z-20 -mx-3 sm:-mx-4 px-3 sm:px-4 py-3 bg-[#F8F9FE]/92 dark:bg-[#121121]/92 backdrop-blur-md border-b border-[#ECECF6] dark:border-[#2B2944] space-y-2.5">
         <div className="flex items-center justify-between gap-1.5 sm:gap-2">
           {stepLabels.map((s) => {
             const isCurrent = step === s.num;
@@ -868,7 +996,7 @@ export function QuizGeneratorView({
             </div>
           </div>
           {!generating && !planning && !creatingJourney && (
-            <div className="flex flex-wrap items-center gap-2">
+            <div className="flex flex-wrap items-center justify-center gap-2">
               {lastAction && (
                 <button
                   type="button"
@@ -1400,77 +1528,222 @@ export function QuizGeneratorView({
             </div>
           </div>
 
-          {/* 2. Jumlah Soal & 3. Timer */}
+          {/* 2. Jumlah Stage & Soal (Side-by-side for Journey with distinct illustrations & controls) & 3. Timer */}
           <div className="grid grid-cols-1 space-y-8">
-            <div className="space-y-2">
-              <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                {createMode === "journey"
-                  ? "2. Jumlah Soal per Stage"
-                  : "2. Jumlah Soal"}
-              </label>
-
-              {createMode === "journey" ? (
-                <div className="flex flex-col gap-2.5">
-                  <div
-                    onClick={() => setJourneyCountMode("manual")}
-                    className={`rounded-2xl border-2 p-3.5 space-y-2.5 transition cursor-pointer ${journeyCountMode === "manual"
-                        ? "border-amber-500 bg-amber-500/8"
-                        : "border-[#ECECF6] dark:border-[#2B2944] bg-[#F8F9FE] dark:bg-[#141326] opacity-60 hover:opacity-85"
+            {createMode === "journey" ? (
+              <div className="space-y-3">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-stretch">
+                  {/* LEFT CARD: Jumlah Stage (Amber + Mini Node Path Illustration + Stepper & Quick Presets) */}
+                  <div className="flex flex-col gap-2.5">
+                    <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      2a. Jumlah Stage
+                    </label>
+                    <div
+                      onClick={() => setJourneyTotalStageMode("manual")}
+                      className={`flex-1 rounded-2xl border-2 p-4 flex flex-col justify-between gap-3.5 transition cursor-pointer ${
+                        journeyTotalStageMode === "manual"
+                          ? "border-amber-500 bg-amber-500/8"
+                          : "border-[#ECECF6] dark:border-[#2B2944] bg-[#F8F9FE] dark:bg-[#141326] opacity-65 hover:opacity-90"
                       }`}
-                  >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="text-xs font-bold text-slate-600 dark:text-slate-300">
-                        Atur Manual
-                      </span>
-                      <span
-                        className={`px-2.5 py-0.5 rounded-full text-xs font-black ${journeyCountMode === "manual"
-                            ? "bg-amber-500 text-slate-950"
-                            : "bg-slate-200 dark:bg-[#2B2944] text-slate-600 dark:text-slate-300"
-                          }`}
-                      >
-                        {journeyStageCount} Soal / Stage
-                      </span>
+                    >
+                      {/* Static Continuous Stage-to-Boss Cable Illustration */}
+                      <div className="relative rounded-xl bg-white/80 dark:bg-[#1B1A2E]/90 border border-amber-500/20 px-3.5 py-3 flex items-center justify-between">
+                        {/* Continuous connecting cable spanning node 1 all the way into Boss */}
+                        <div
+                          aria-hidden="true"
+                          className="pointer-events-none absolute left-5 right-6 top-1/2 -translate-y-1/2 h-0.5 rounded-full bg-gradient-to-r from-amber-500 via-amber-400/75 to-rose-500"
+                        />
+                        {[0, 1, 2, 3, 4].map((idx) => (
+                          <span
+                            key={idx}
+                            className={`relative z-10 w-3.5 h-3.5 rounded-full shrink-0 border-2 ${
+                              idx === 0
+                                ? "bg-amber-500 border-amber-200 shadow-[0_0_8px_rgba(245,158,11,0.6)]"
+                                : "bg-white dark:bg-[#1B1A2E] border-amber-500"
+                            }`}
+                          />
+                        ))}
+                        <span className="relative z-10 w-6 h-6 rounded-lg bg-gradient-to-br from-rose-500 to-amber-500 text-white flex items-center justify-center shrink-0 shadow-xs">
+                          <Crown className="w-3.5 h-3.5" />
+                        </span>
+                      </div>
+
+                      {/* 3D Press-and-Hold Stepper Control */}
+                      <div className="flex items-center justify-between gap-2 select-none">
+                        <button
+                          type="button"
+                          onClick={(e) => e.stopPropagation()}
+                          onPointerDown={(e) => {
+                            e.stopPropagation();
+                            e.preventDefault();
+                            startStageHold(-1);
+                          }}
+                          onPointerUp={stopStageHold}
+                          onPointerLeave={stopStageHold}
+                          onPointerCancel={stopStageHold}
+                          disabled={journeyTotalStages <= 2}
+                          className="w-11 h-11 rounded-xl bg-white dark:bg-[#1B1A2E] border border-[#ECECF6] dark:border-[#2B2944] shadow-[0_3px_0_#E2E8F0] dark:shadow-[0_3px_0_#0F0E1B] active:translate-y-0.5 flex items-center justify-center text-slate-700 dark:text-white cursor-pointer disabled:opacity-40 touch-none"
+                          aria-label="Kurangi jumlah stage"
+                        >
+                          <Minus className="w-4 h-4" />
+                        </button>
+                        <div className="text-center">
+                          <div className="text-2xl font-black text-slate-900 dark:text-white leading-none">
+                            {journeyTotalStages}
+                          </div>
+                          <div className="text-[10px] font-extrabold uppercase tracking-wider text-amber-600 dark:text-amber-300 mt-1">
+                            Stage + Boss
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={(e) => e.stopPropagation()}
+                          onPointerDown={(e) => {
+                            e.stopPropagation();
+                            e.preventDefault();
+                            startStageHold(1);
+                          }}
+                          onPointerUp={stopStageHold}
+                          onPointerLeave={stopStageHold}
+                          onPointerCancel={stopStageHold}
+                          disabled={journeyTotalStages >= maxManualStages}
+                          className="w-11 h-11 rounded-xl bg-white dark:bg-[#1B1A2E] border border-[#ECECF6] dark:border-[#2B2944] shadow-[0_3px_0_#E2E8F0] dark:shadow-[0_3px_0_#0F0E1B] active:translate-y-0.5 flex items-center justify-center text-slate-700 dark:text-white cursor-pointer disabled:opacity-40 touch-none"
+                          aria-label="Tambah jumlah stage"
+                        >
+                          <Plus className="w-4 h-4" />
+                        </button>
+                      </div>
+
+                      <div className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 text-center">
+                        Tahan + / − untuk ubah cepat · Maks {maxManualStages} stage
+                      </div>
                     </div>
-                    <input
-                      type="range"
-                      min={3}
-                      max={25}
-                      step={1}
-                      value={journeyStageCount}
-                      onChange={(e) => {
-                        setJourneyCountMode("manual");
-                        setJourneyStageCount(Number(e.target.value));
-                      }}
-                      className="w-full h-2 rounded-full accent-amber-500 cursor-pointer"
-                    />
-                    <div className="flex items-center justify-between text-[10px] font-bold text-slate-400">
-                      <span>3</span>
-                      <span>14</span>
-                      <span>25</span>
-                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setJourneyTotalStageMode((m) => (m === "auto" ? "manual" : "auto"))
+                      }
+                      className={`w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-2xl text-xs font-extrabold border-2 transition cursor-pointer ${
+                        journeyTotalStageMode === "auto"
+                          ? "bg-amber-500 border-amber-500 text-slate-950 shadow-sm shadow-amber-500/30"
+                          : "border-[#ECECF6] dark:border-[#2B2944] bg-[#F8F9FE] dark:bg-[#141326] text-slate-500 dark:text-slate-400 opacity-50 hover:opacity-80"
+                      }`}
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>Otomatis (Sesuai Materi)</span>
+                    </button>
                   </div>
 
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setJourneyCountMode((m) => (m === "auto" ? "manual" : "auto"))
-                    }
-                    className={`w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-2xl text-xs font-extrabold border-2 transition cursor-pointer ${journeyCountMode === "auto"
-                        ? "bg-amber-500 border-amber-500 text-slate-950 shadow-sm shadow-amber-500/30"
-                        : "border-[#ECECF6] dark:border-[#2B2944] bg-[#F8F9FE] dark:bg-[#141326] text-slate-500 dark:text-slate-400 opacity-50 hover:opacity-80"
+                  {/* RIGHT CARD: Soal per Stage (Violet + Mini Question Card Stack Illustration + Slider) */}
+                  <div className="flex flex-col gap-2.5">
+                    <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                      2b. Soal per Stage
+                    </label>
+                    <div
+                      onClick={() => setJourneyCountMode("manual")}
+                      className={`flex-1 rounded-2xl border-2 p-4 flex flex-col justify-between gap-3.5 transition cursor-pointer ${
+                        journeyCountMode === "manual"
+                          ? "border-[#6949FF] bg-[#6949FF]/8"
+                          : "border-[#ECECF6] dark:border-[#2B2944] bg-[#F8F9FE] dark:bg-[#141326] opacity-65 hover:opacity-90"
                       }`}
-                  >
-                    <Sparkles className="w-3.5 h-3.5" />
-                    <span>Otomatis (AI)</span>
-                  </button>
+                    >
+                      {/* Mini Question Sheet / Card Stack Illustration */}
+                      <div className="rounded-xl bg-white/80 dark:bg-[#1B1A2E]/90 border border-[#6949FF]/20 px-3 py-2 flex items-center justify-between gap-3">
+                        <div className="flex items-center gap-2.5">
+                          <div className="relative w-8 h-9 shrink-0">
+                            <span className="absolute inset-0 translate-x-1 -translate-y-0.5 rotate-6 rounded-md bg-[#6949FF]/20 border border-[#6949FF]/30" />
+                            <span className="relative w-8 h-9 rounded-md bg-gradient-to-br from-[#6949FF] to-[#8B5CF6] text-white flex flex-col items-center justify-center gap-1 p-1.5 shadow-xs">
+                              <span className="w-full h-0.5 rounded-full bg-white/90" />
+                              <span className="w-3/4 h-0.5 rounded-full bg-white/75 self-start" />
+                              <span className="w-full h-0.5 rounded-full bg-white/60" />
+                            </span>
+                          </div>
+                          <div className="text-left">
+                            <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
+                              Kepadatan
+                            </div>
+                            <div className="text-xs font-black text-slate-800 dark:text-white">
+                              {journeyStageCount <= 7
+                                ? "Ringan"
+                                : journeyStageCount <= 14
+                                ? "Seimbang"
+                                : "Padat"}
+                            </div>
+                          </div>
+                        </div>
+                        <span
+                          className={`px-2.5 py-1 rounded-xl text-xs font-black ${
+                            journeyCountMode === "manual"
+                              ? "bg-[#6949FF] text-white"
+                              : "bg-slate-200 dark:bg-[#2B2944] text-slate-600 dark:text-slate-300"
+                          }`}
+                        >
+                          {journeyStageCount} Soal
+                        </span>
+                      </div>
 
-                  <p className="text-[11px] font-semibold text-amber-600 dark:text-amber-300">
-                    {journeyCountMode === "auto"
-                      ? "AI otomatis menyesuaikan jumlah soal tiap Stage sesuai kepadatan materinya (+ Boss Stage)."
-                      : `Setiap Stage reguler akan berisi ${journeyStageCount} soal (+ Boss Stage lebih menantang).`}
-                  </p>
+                      {/* Slider Control */}
+                      <div className="space-y-2 py-1">
+                        <input
+                          type="range"
+                          min={3}
+                          max={25}
+                          step={1}
+                          value={journeyStageCount}
+                          onChange={(e) => {
+                            setJourneyCountMode("manual");
+                            setJourneyStageCount(Number(e.target.value));
+                          }}
+                          className="w-full h-2 rounded-full accent-[#6949FF] cursor-pointer"
+                        />
+                        <div className="flex items-center justify-between text-[10px] font-bold text-slate-400">
+                          <span>3 soal</span>
+                          <span>14 soal</span>
+                          <span>25 soal</span>
+                        </div>
+                      </div>
+
+                      <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 text-center">
+                        Berlaku untuk tiap Stage reguler
+                      </div>
+                    </div>
+
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setJourneyCountMode((m) => (m === "auto" ? "manual" : "auto"))
+                      }
+                      className={`w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-2xl text-xs font-extrabold border-2 transition cursor-pointer ${
+                        journeyCountMode === "auto"
+                          ? "bg-[#6949FF] border-[#6949FF] text-white shadow-sm shadow-[#6949FF]/30"
+                          : "border-[#ECECF6] dark:border-[#2B2944] bg-[#F8F9FE] dark:bg-[#141326] text-slate-500 dark:text-slate-400 opacity-50 hover:opacity-80"
+                      }`}
+                    >
+                      <Sparkles className="w-3.5 h-3.5" />
+                      <span>Otomatis (AI)</span>
+                    </button>
+                  </div>
                 </div>
-              ) : (
+
+                {/* Live Summary Pill */}
+                <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
+                  {journeyTotalStageMode === "auto" && journeyCountMode === "auto"
+                    ? "AI otomatis membagi materi tanpa batas stage dan menyesuaikan jumlah soal tiap Stage (+ Boss Stage)."
+                    : journeyTotalStageMode === "manual" && journeyCountMode === "manual"
+                    ? `Ringkasan: ${journeyTotalStages} Stage reguler × ${journeyStageCount} soal = ~${journeyTotalStages * journeyStageCount} soal (+ Boss Stage).`
+                    : journeyTotalStageMode === "manual"
+                    ? `Materi dibagi rata menjadi ${journeyTotalStages} Stage reguler (+ Boss Stage) dengan jumlah soal otomatis per stage.`
+                    : `Jumlah Stage mengikuti banyaknya materi; tiap Stage reguler berisi ${journeyStageCount} soal (+ Boss Stage).`}
+                </p>
+              </div>
+            ) : (
+            <div className="space-y-2">
+              <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                2. Jumlah Soal
+              </label>
+
+              {(
                 <div className="flex flex-col gap-2.5">
                   <div
                     onClick={() => setCountMode("fixed")}
@@ -1534,6 +1807,7 @@ export function QuizGeneratorView({
                 </div>
               )}
             </div>
+            )}
 
             <div className="space-y-2">
               <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1">
@@ -1741,6 +2015,36 @@ export function QuizGeneratorView({
                     ? "AI sedang memecah materimu menjadi Stage-stage berurutan lengkap dengan ringkasan inti materi & Boss Stage."
                     : "AI sedang memetakan seluruh sub-topik dan poin kunci agar tidak ada yang terlewat."}
                 </p>
+                {(() => {
+                  const eta = getPlanningEta();
+                  return (
+                    <div className="pt-2 flex flex-col items-center gap-2.5">
+                      <div className="inline-flex flex-wrap items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F8F9FE] dark:bg-[#141326] border border-[#ECECF6] dark:border-[#2B2944] text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                        <Clock className="w-3.5 h-3.5 text-[#6949FF] dark:text-[#C4B5FF]" />
+                        <span>Berjalan {formatClock(elapsedSec)}</span>
+                        <span className="text-slate-400">·</span>
+                        <span className="text-[#6949FF] dark:text-[#C4B5FF]">
+                          {eta.remainingSec > 0
+                            ? `Estimasi sisa ${formatRemaining(eta.remainingSec)}`
+                            : "Hampir selesai..."}
+                        </span>
+                        {eta.hasHistory && (
+                          <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                            (kecepatan riil)
+                          </span>
+                        )}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={handleCancelPlanning}
+                        className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold cursor-pointer transition"
+                      >
+                        <StopCircle className="w-3.5 h-3.5" />
+                        <span>Batalkan</span>
+                      </button>
+                    </div>
+                  );
+                })()}
               </div>
             </div>
           )}
@@ -1790,6 +2094,30 @@ export function QuizGeneratorView({
                   }}
                 />
               </div>
+
+              {(() => {
+                const eta = getGeneratingEta();
+                return (
+                  <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold text-slate-600 dark:text-slate-300">
+                    <div className="inline-flex items-center gap-1.5">
+                      <Clock className="w-3.5 h-3.5 text-[#6949FF] dark:text-[#C4B5FF]" />
+                      <span>Berjalan {formatClock(elapsedSec)}</span>
+                    </div>
+                    <div className="inline-flex items-center gap-1.5">
+                      <span className="text-[#6949FF] dark:text-[#C4B5FF]">
+                        {eta.remainingSec > 0
+                          ? `Estimasi sisa ${formatRemaining(eta.remainingSec)}`
+                          : "Hampir selesai..."}
+                      </span>
+                      {eta.calibrated && (
+                        <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
+                          (riil)
+                        </span>
+                      )}
+                    </div>
+                  </div>
+                );
+              })()}
 
               {partialQuestions.length > 0 && (
                 <p className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">

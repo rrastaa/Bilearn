@@ -5,6 +5,7 @@ import {
   ArrowLeft,
   CheckCircle2,
   Layers,
+  Lightbulb,
   Plus,
   Quote,
   RotateCcw,
@@ -41,6 +42,14 @@ const CARD_FRONT_THEMES = [
   "from-[#059669] via-[#10B981] to-[#14B8A6] shadow-emerald-500/30",
   "from-[#E11D48] via-[#EC4899] to-[#F43F5E] shadow-rose-500/30",
   "from-[#4F46E5] via-[#6366F1] to-[#8B5CF6] shadow-indigo-500/30",
+];
+
+const EDITORIAL_ACCENTS = [
+  { text: "text-[#FF7A2F]", bar: "bg-[#FF7A2F] text-slate-950" },
+  { text: "text-[#2563EB] dark:text-[#60A5FA]", bar: "bg-[#2563EB] text-white" },
+  { text: "text-[#EF4444] dark:text-[#F87171]", bar: "bg-[#EF4444] text-white" },
+  { text: "text-[#059669] dark:text-[#34D399]", bar: "bg-[#10B981] text-slate-950" },
+  { text: "text-[#7C3AED] dark:text-[#A78BFA]", bar: "bg-[#7C3AED] text-white" },
 ];
 
 function getPrimaryAnswer(q: QuizQuestion): string {
@@ -367,15 +376,78 @@ export function FlashcardView({
         </div>
       </div>
 
-      {/* Real 3D Flip Card with Swipe & Slide Transition */}
-      {currentCard && (
+      {/* Real 3D Flip Card with Fanned Deck Stack & Swipe/Slide Transition */}
+      {currentCard && (() => {
+        const remainingAfter = Math.max(0, queue.length - queueIdx - 1);
+        const stackCount = Math.min(4, remainingAfter);
+        const stackTransforms = [
+          { rot: -3, tx: -9, ty: 5, scale: 0.98 },
+          { rot: 3.2, tx: 10, ty: 8, scale: 0.96 },
+          { rot: -5, tx: -14, ty: 11, scale: 0.94 },
+          { rot: 4.8, tx: 14, ty: 13, scale: 0.92 },
+        ];
+
+        return (
         <div
-          className="flashcard-scene select-none"
+          className="flashcard-scene select-none relative px-2 sm:px-4 pb-3"
           onTouchStart={handleTouchStart}
           onTouchMove={handleTouchMove}
           onTouchEnd={handleTouchEnd}
         >
+          {/* Fanned / Stacked Deck Cards behind the active card (always front-facing, 0 when only 1 remains!) */}
+          {Array.from({ length: stackCount }, (_, idx) => stackCount - idx).map((layer) => {
+            const t = stackTransforms[layer - 1] || stackTransforms[0];
+            const layerCard = queue[queueIdx + layer];
+            const layerTheme = CARD_FRONT_THEMES[(queueIdx + layer) % CARD_FRONT_THEMES.length];
+            const isNextUp = layer === 1 && Boolean(exitDir);
+            return (
+              <div
+                key={`stack-${layer}`}
+                aria-hidden="true"
+                style={{
+                  transform: isNextUp
+                    ? "translate(0px, 0px) rotate(0deg) scale(1)"
+                    : `translate(${t.tx}px, ${t.ty}px) rotate(${t.rot}deg) scale(${t.scale})`,
+                  zIndex: 10 - layer,
+                }}
+                className={`pointer-events-none absolute inset-x-2 sm:inset-x-4 top-0 bottom-3 rounded-3xl overflow-hidden bg-gradient-to-br ${layerTheme} text-white shadow-lg transition-[transform,filter] duration-200 ease-out ${
+                  isNextUp ? "blur-0" : layer === 1 ? "blur-[3px]" : "blur-[2px]"
+                }`}
+              >
+                {layer === 1 && layerCard && (
+                  <div className="h-full p-6 sm:p-8 flex flex-col justify-between gap-6 relative">
+                    <div className="pointer-events-none absolute -right-10 -top-10 w-36 h-36 rounded-full bg-white/10" />
+                    <div className="pointer-events-none absolute -left-8 -bottom-12 w-32 h-32 rounded-full bg-white/10" />
+
+                    <div className="relative flex items-center justify-between text-xs">
+                      <span className="font-extrabold px-3 py-1 rounded-full bg-white/20 text-white backdrop-blur-sm">
+                        Pertanyaan
+                      </span>
+                      {layerCard.topic_title && (
+                        <span className="text-white/85 font-semibold truncate max-w-[180px]">
+                          {layerCard.topic_title}
+                        </span>
+                      )}
+                    </div>
+
+                    <div className="relative flex-1 flex flex-col items-center justify-center text-center space-y-4 py-2">
+                      <div className="text-lg sm:text-xl font-extrabold text-white leading-relaxed">
+                        <MathText text={layerCard.question} />
+                      </div>
+                    </div>
+
+                    <div className="relative text-center text-xs font-bold text-white/75">
+                      Ketuk kartu (atau tekan Space) untuk membalik
+                    </div>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+
           <div
+            key={`${round}-${currentCard.id}`}
+            className="relative z-20"
             style={{
               transform:
                 exitDir === "right"
@@ -390,7 +462,6 @@ export function FlashcardView({
             }}
           >
             <div
-              key={`${round}-${currentCard.id}`}
               role="button"
               tabIndex={0}
               onClick={() => {
@@ -447,69 +518,95 @@ export function FlashcardView({
                 </div>
               </div>
 
-              {/* BACK FACE (Answer & Explanation — Clean Surface with Emerald Accent) */}
-              <div className="flashcard-face flashcard-back col-start-1 row-start-1 card-surface rounded-3xl p-6 sm:p-8 min-h-[340px] flex flex-col justify-between gap-5 ring-2 ring-emerald-500/35 relative overflow-hidden">
-                {/* Live Swipe Feedback Badges */}
-                {dragX > 35 && (
-                  <div className="pointer-events-none absolute top-4 right-4 z-10 px-3 py-1 rounded-full bg-emerald-500 text-white text-xs font-black shadow-md">
-                    Sudah Hafal ✓
-                  </div>
-                )}
-                {dragX < -35 && (
-                  <div className="pointer-events-none absolute top-4 left-4 z-10 px-3 py-1 rounded-full bg-amber-400 text-slate-950 text-xs font-black shadow-md">
-                    Masih Lupa ↻
-                  </div>
-                )}
+              {/* BACK FACE (Swiss Editorial Deck Design with Multi-Stripe Color Footer) */}
+              {(() => {
+                const ed = EDITORIAL_ACCENTS[queueIdx % EDITORIAL_ACCENTS.length];
+                const primaryAns = getPrimaryAnswer(currentCard);
+                const plainLen = primaryAns.replace(/\$+/g, "").trim().length;
+                const ansSizeClass =
+                  plainLen <= 14
+                    ? "text-4xl sm:text-5xl font-black tracking-tight leading-tight"
+                    : plainLen <= 36
+                    ? "text-2xl sm:text-3xl font-black tracking-tight leading-snug"
+                    : plainLen <= 75
+                    ? "text-xl sm:text-2xl font-black leading-snug"
+                    : "text-lg sm:text-xl font-extrabold leading-snug";
 
-                <div className="flex items-center justify-between text-xs">
-                  <span className="font-extrabold px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-400">
-                    Jawaban &amp; Pembahasan
-                  </span>
-                  {currentCard.topic_title && (
-                    <span className="text-slate-500 dark:text-slate-400 font-semibold truncate max-w-[180px]">
-                      {currentCard.topic_title}
-                    </span>
-                  )}
-                </div>
-
-                <div className="flex-1 space-y-4 py-1 text-left">
-                  <div className="rounded-2xl bg-emerald-500/10 border border-emerald-500/30 p-4 text-emerald-800 dark:text-emerald-200">
-                    <div className="text-[11px] font-extrabold uppercase tracking-wider opacity-80 mb-1">
-                      Kunci Jawaban
-                    </div>
-                    <div className="text-base sm:text-lg font-extrabold">
-                      <MathText text={getPrimaryAnswer(currentCard)} />
-                    </div>
-                    {currentCard.accepted_answers && currentCard.accepted_answers.length > 1 && (
-                      <div className="text-xs opacity-85 mt-1">
-                        Variasi: {currentCard.accepted_answers.join(" · ")}
+                return (
+                  <div className="flashcard-face flashcard-back col-start-1 row-start-1 rounded-3xl bg-[#FAF6EE] dark:bg-[#191828] text-[#1A1918] dark:text-[#F5F2EB] border border-[#E6DEC8] dark:border-[#2E2C47] min-h-[340px] flex flex-col justify-between relative overflow-hidden shadow-xl">
+                    {/* Live Swipe Feedback Badges */}
+                    {dragX > 35 && (
+                      <div className="pointer-events-none absolute top-11 right-5 z-20 px-3 py-1 rounded-full bg-emerald-500 text-white text-xs font-black shadow-md">
+                        Sudah Hafal ✓
                       </div>
                     )}
-                  </div>
+                    {dragX < -35 && (
+                      <div className="pointer-events-none absolute top-11 left-5 z-20 px-3 py-1 rounded-full bg-amber-400 text-slate-950 text-xs font-black shadow-md">
+                        Masih Lupa ↻
+                      </div>
+                    )}
 
-                  <div className="text-sm text-slate-700 dark:text-slate-300 leading-relaxed">
-                    <span className="font-extrabold text-slate-900 dark:text-white">
-                      Pembahasan:{" "}
-                    </span>
-                    <MathText text={currentCard.explanation} />
-                  </div>
-
-                  {currentCard.source_excerpt && (
-                    <div className="rounded-2xl bg-[#F8F9FE] dark:bg-[#141326] border border-[#ECECF6] dark:border-[#2B2944] p-3 text-xs text-slate-600 dark:text-slate-400 flex items-start gap-2">
-                      <Quote className="w-3.5 h-3.5 text-[#6949FF] shrink-0 mt-0.5" />
-                      <span>{currentCard.source_excerpt}</span>
+                    {/* Top Micro-Metadata Row */}
+                    <div className="px-6 sm:px-7 pt-5 flex items-center justify-between gap-3 text-[10px] sm:text-[11px] font-bold tracking-[0.12em] uppercase text-[#1A1918]/65 dark:text-[#F5F2EB]/60">
+                      <span className="truncate max-w-[65%]">
+                        {currentCard.topic_title || "JAWABAN"}
+                      </span>
+                      <span className="shrink-0 font-mono">
+                        KARTU {queueIdx + 1}/{queue.length}
+                      </span>
                     </div>
-                  )}
-                </div>
 
-                <div className="text-center text-xs font-semibold text-slate-400">
-                  Geser kiri (Lupa) · Geser kanan (Hafal) · Ketuk untuk balik
-                </div>
-              </div>
+                    {/* Editorial Bold Answer Headline + Explanation */}
+                    <div className="flex-1 px-6 sm:px-7 py-4 flex flex-col justify-center text-left space-y-3.5">
+                      <div className="space-y-1">
+                        <div className="text-[10px] font-bold tracking-[0.14em] uppercase text-[#1A1918]/50 dark:text-[#F5F2EB]/50">
+                          Kunci Jawaban
+                        </div>
+                        <div className={`${ansSizeClass} ${ed.text} break-words`}>
+                          <MathText text={primaryAns} />
+                        </div>
+                        {currentCard.accepted_answers && currentCard.accepted_answers.length > 1 && (
+                          <div className="text-xs font-semibold text-[#1A1918]/65 dark:text-[#F5F2EB]/65 pt-0.5">
+                            Variasi: {currentCard.accepted_answers.join(" · ")}
+                          </div>
+                        )}
+                      </div>
+
+                      <div className="text-sm leading-relaxed font-medium text-[#1A1918]/85 dark:text-[#F5F2EB]/85">
+                        <MathText text={currentCard.explanation} />
+                      </div>
+
+                      {currentCard.source_excerpt && (
+                        <div className="text-xs italic text-[#1A1918]/60 dark:text-[#F5F2EB]/55 border-l-2 border-[#1A1918]/20 dark:border-[#F5F2EB]/20 pl-3">
+                          {currentCard.source_excerpt}
+                        </div>
+                      )}
+                    </div>
+
+                    {/* Iconic Multi-Stripe Color Footer */}
+                    <div className="mt-2 select-none">
+                      <div
+                        className={`px-6 sm:px-7 py-2.5 flex items-center justify-between text-[10px] sm:text-[11px] font-black tracking-[0.1em] uppercase ${ed.bar}`}
+                      >
+                        <span>
+                          NO. {String(queueIdx + 1).padStart(2, "0")}, SISA {remainingAfter}
+                        </span>
+                        <span>PUTARAN {round}</span>
+                      </div>
+                      <div className="h-[5px] w-full bg-[#22C55E]" />
+                      <div className="h-[5px] w-full bg-[#3B82F6]" />
+                      <div className="h-[5px] w-full bg-[#6366F1]" />
+                      <div className="h-[5px] w-full bg-[#A855F7]" />
+                      <div className="h-[5px] w-full bg-[#F97316]" />
+                    </div>
+                  </div>
+                );
+              })()}
             </div>
           </div>
         </div>
-      )}
+        );
+      })()}
 
       {/* Evaluation Buttons */}
       {flipped ? (

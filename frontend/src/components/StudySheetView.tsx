@@ -10,6 +10,7 @@ import {
   Download,
   Eye,
   EyeOff,
+  Pencil,
   Play,
   Printer,
   Quote,
@@ -18,7 +19,8 @@ import {
   SlidersHorizontal,
 } from "lucide-react";
 import { MathText } from "./MathText";
-import { hasQuestionVisual, QuestionVisual } from "./QuestionVisual";
+import { ExplanationImages, hasQuestionVisual, QuestionVisual } from "./QuestionVisual";
+import { QuizQuestionEditor } from "./QuizQuestionEditor";
 import { ShareQuizModal } from "./ShareQuizModal";
 import { TimerSelector } from "./TimerSelector";
 import { exportQuizMarkdown } from "@/lib/exportUtils";
@@ -32,6 +34,7 @@ interface StudySheetViewProps {
   savedSession?: SavedPlaySession | null;
   onPlay: (config: PlayConfig) => void;
   onResume?: () => void;
+  onQuizUpdated?: (updated: QuizSet) => void;
   onBack: () => void;
 }
 
@@ -43,6 +46,7 @@ export function StudySheetView({
   savedSession,
   onPlay,
   onResume,
+  onQuizUpdated,
   onBack,
 }: StudySheetViewProps) {
   const [search, setSearch] = useState("");
@@ -50,6 +54,7 @@ export function StudySheetView({
   const [showPlaySettings, setShowPlaySettings] = useState(false);
   const [showExportMenu, setShowExportMenu] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
+  const [editMode, setEditMode] = useState(false);
   const [playConfig, setPlayConfig] = useState<PlayConfig>(defaultPlayConfig);
 
   const filteredQuestions = useMemo(() => {
@@ -88,41 +93,58 @@ export function StudySheetView({
 
   return (
     <div className="max-w-3xl mx-auto space-y-6">
-      {/* Top Minimal Action Bar */}
-      <div className="flex items-center justify-between gap-2 no-print">
+      {/* Top Responsive Action Bar */}
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 no-print">
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 transition cursor-pointer"
+          className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 transition cursor-pointer self-start"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Kembali ke Library</span>
         </button>
 
-        <div className="relative flex items-center gap-1.5">
+        <div className="relative grid grid-cols-4 sm:flex sm:items-center gap-1.5 w-full sm:w-auto">
           <button
             type="button"
             onClick={() => {
               setShowPlaySettings((v) => !v);
               setShowExportMenu(false);
             }}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition cursor-pointer ${
+            className={`inline-flex items-center justify-center gap-1 px-2 sm:px-3 py-2 sm:py-1.5 rounded-xl border text-[11px] sm:text-xs font-semibold transition cursor-pointer ${
               showPlaySettings
                 ? "border-indigo-500 bg-indigo-500/10 text-indigo-600 dark:text-indigo-300"
                 : "border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
             }`}
           >
-            <SlidersHorizontal className="w-3.5 h-3.5" />
-            <span>Atur Main</span>
+            <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">Atur</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setEditMode((v) => !v);
+              setShowPlaySettings(false);
+              setShowExportMenu(false);
+            }}
+            className={`inline-flex items-center justify-center gap-1 px-2 sm:px-3 py-2 sm:py-1.5 rounded-xl border text-[11px] sm:text-xs font-semibold transition cursor-pointer ${
+              editMode
+                ? "border-[#6949FF] bg-[#6949FF] text-white"
+                : "border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-[#6949FF]/50 hover:text-[#6949FF]"
+            }`}
+          >
+            <Pencil className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">{editMode ? "Selesai" : "Edit"}</span>
           </button>
 
           <button
             type="button"
             onClick={() => setShowShareModal(true)}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-[#6949FF]/50 hover:text-[#6949FF] text-xs font-semibold transition cursor-pointer"
+            className="inline-flex items-center justify-center gap-1 px-2 sm:px-3 py-2 sm:py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-[#6949FF]/50 hover:text-[#6949FF] text-[11px] sm:text-xs font-semibold transition cursor-pointer"
           >
-            <Share2 className="w-3.5 h-3.5" />
-            <span>Bagikan</span>
+            <Share2 className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">Bagikan</span>
           </button>
 
           <button
@@ -131,14 +153,14 @@ export function StudySheetView({
               setShowExportMenu((v) => !v);
               setShowPlaySettings(false);
             }}
-            className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition cursor-pointer ${
+            className={`inline-flex items-center justify-center gap-1 px-2 sm:px-3 py-2 sm:py-1.5 rounded-xl border text-[11px] sm:text-xs font-semibold transition cursor-pointer ${
               showExportMenu
                 ? "border-indigo-500 bg-indigo-500/10 text-indigo-600 dark:text-indigo-300"
                 : "border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
             }`}
           >
-            <Download className="w-3.5 h-3.5" />
-            <span>Ekspor</span>
+            <Download className="w-3.5 h-3.5 shrink-0" />
+            <span className="truncate">Ekspor</span>
           </button>
 
           {showExportMenu && (
@@ -170,6 +192,19 @@ export function StudySheetView({
         </div>
       </div>
 
+      {editMode ? (
+        <div className="card-surface rounded-3xl p-5 sm:p-6 no-print">
+          <QuizQuestionEditor
+            quiz={quiz}
+            onSaved={(updated) => {
+              onQuizUpdated?.(updated);
+              setEditMode(false);
+            }}
+            onCancel={() => setEditMode(false)}
+          />
+        </div>
+      ) : (
+        <>
       {/* Calm, Spacious Study Sheet Header with Quizzo Cover Strip */}
       <div className="card-surface print-avoid-break rounded-3xl overflow-hidden">
         <div
@@ -466,6 +501,7 @@ export function StudySheetView({
                 <div className="text-slate-700 dark:text-slate-300 leading-relaxed">
                   <span className="font-bold text-slate-900 dark:text-white">Pembahasan: </span>
                   <MathText text={q.explanation} />
+                  <ExplanationImages images={q.explanation_images} />
                 </div>
 
                 {q.source_excerpt && (
@@ -490,6 +526,8 @@ export function StudySheetView({
           </div>
         )}
       </div>
+        </>
+      )}
       {showShareModal && (
         <ShareQuizModal
           quizId={quiz.id}

@@ -255,21 +255,25 @@ export async function parseDocuments(
   return handleJson<ParsedDocumentResult>(res);
 }
 
-export async function planBlueprint(payload: {
-  source_text: string;
-  source_sections?: SourceSection[];
-  source_mode: SourceMode;
-  difficulty: Difficulty;
-  question_type: QuestionTypeMode;
-  question_types?: QuestionTypeItem[];
-  visual_mode: VisualMode;
-  custom_instructions: string;
-  pdf_images: ExtractedImage[];
-}): Promise<QuizBlueprint> {
+export async function planBlueprint(
+  payload: {
+    source_text: string;
+    source_sections?: SourceSection[];
+    source_mode: SourceMode;
+    difficulty: Difficulty;
+    question_type: QuestionTypeMode;
+    question_types?: QuestionTypeItem[];
+    visual_mode: VisualMode;
+    custom_instructions: string;
+    pdf_images: ExtractedImage[];
+  },
+  signal?: AbortSignal
+): Promise<QuizBlueprint> {
   const res = await authFetch(`${getApiBase()}/api/quizzes/blueprint`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
+    signal,
   });
   return handleJson<QuizBlueprint>(res);
 }
@@ -417,6 +421,32 @@ export async function deleteQuiz(quizId: string): Promise<void> {
   await handleJson(res);
 }
 
+export async function updateQuiz(
+  quizId: string,
+  payload: {
+    title?: string;
+    source_summary?: string;
+    questions: QuizQuestion[];
+  }
+): Promise<QuizSet> {
+  const res = await authFetch(`${getApiBase()}/api/quizzes/${quizId}`, {
+    method: "PUT",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  return handleJson<QuizSet>(res);
+}
+
+export async function uploadQuestionImage(file: File): Promise<{ url: string }> {
+  const form = new FormData();
+  form.append("file", file);
+  const res = await authFetch(`${getApiBase()}/api/quizzes/upload-image`, {
+    method: "POST",
+    body: form,
+  });
+  return handleJson<{ url: string }>(res);
+}
+
 export async function recordAttempt(
   quizId: string,
   payload: {
@@ -471,34 +501,40 @@ export async function deleteJourney(journeyId: string): Promise<void> {
   await handleJson(res);
 }
 
-export async function createJourney(payload: {
-  title?: string;
-  source_text: string;
-  source_sections?: SourceSection[];
-  source_mode: SourceMode;
-  difficulty: Difficulty;
-  question_type: QuestionTypeMode;
-  question_types?: QuestionTypeItem[];
-  visual_mode: VisualMode;
-  questions_per_stage: number;
-  custom_instructions: string;
-  pdf_images: ExtractedImage[];
-}): Promise<Journey> {
+export async function createJourney(
+  payload: {
+    title?: string;
+    source_text: string;
+    source_sections?: SourceSection[];
+    source_mode: SourceMode;
+    difficulty: Difficulty;
+    question_type: QuestionTypeMode;
+    question_types?: QuestionTypeItem[];
+    visual_mode: VisualMode;
+    questions_per_stage: number;
+    stage_count?: number;
+    custom_instructions: string;
+    pdf_images: ExtractedImage[];
+  },
+  signal?: AbortSignal
+): Promise<Journey> {
   const res = await authFetch(`${getApiBase()}/api/journeys`, {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(payload),
+    signal,
   });
   return handleJson<Journey>(res);
 }
 
 export async function startJourneyStage(
   journeyId: string,
-  stageId: string
+  stageId: string,
+  signal?: AbortSignal
 ): Promise<QuizSet> {
   const res = await authFetch(
     `${getApiBase()}/api/journeys/${journeyId}/stages/${stageId}/start`,
-    { method: "POST" }
+    { method: "POST", signal }
   );
   return handleJson<QuizSet>(res);
 }

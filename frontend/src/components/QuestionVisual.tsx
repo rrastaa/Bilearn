@@ -11,10 +11,86 @@ interface QuestionVisualProps {
   compact?: boolean;
 }
 
+export function getQuestionImageUrls(q: QuizQuestion): string[] {
+  const urls: string[] = [];
+  if (q.visual_data_url) urls.push(q.visual_data_url);
+  if (q.visual_urls && q.visual_urls.length > 0) {
+    for (const u of q.visual_urls) {
+      if (u && !urls.includes(u)) urls.push(u);
+    }
+  }
+  return urls;
+}
+
 export function hasQuestionVisual(q: QuizQuestion): boolean {
   return Boolean(
     (q.visual_kind === "svg" && q.visual_svg) ||
-      ((q.visual_kind === "matplotlib" || q.visual_kind === "pdf_image") && q.visual_data_url)
+      getQuestionImageUrls(q).length > 0
+  );
+}
+
+export function ExplanationImages({ images }: { images?: string[] }) {
+  const [zoomUrl, setZoomUrl] = useState<string | null>(null);
+  if (!images || images.length === 0) return null;
+
+  return (
+    <>
+      <div
+        className={`mt-2.5 grid gap-2 ${
+          images.length === 1 ? "grid-cols-1 max-w-sm" : "grid-cols-2"
+        }`}
+      >
+        {images.map((raw, i) => {
+          const url = resolveAssetUrl(raw);
+          if (!url) return null;
+          return (
+            <button
+              key={`${raw}-${i}`}
+              type="button"
+              onClick={() => setZoomUrl(url)}
+              className="group relative rounded-xl border border-[#ECECF6] dark:border-[#2B2944] bg-white p-1.5 overflow-hidden cursor-zoom-in text-left"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={url}
+                alt={`Gambar pembahasan ${i + 1}`}
+                className="w-full max-h-48 object-contain rounded-lg"
+              />
+            </button>
+          );
+        })}
+      </div>
+      {zoomUrl && (
+        <div
+          className="fixed inset-0 z-[70] bg-black/85 backdrop-blur-sm flex items-center justify-center p-4"
+          onClick={() => setZoomUrl(null)}
+        >
+          <div
+            className="relative max-w-4xl w-full max-h-[90vh] bg-slate-950 border border-slate-700 rounded-2xl p-4 flex flex-col gap-3"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between text-slate-200">
+              <span className="text-sm font-semibold">Gambar Pembahasan</span>
+              <button
+                type="button"
+                onClick={() => setZoomUrl(null)}
+                className="p-1.5 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-200 cursor-pointer"
+              >
+                <X className="w-5 h-5" />
+              </button>
+            </div>
+            <div className="flex-1 overflow-auto flex items-center justify-center">
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={zoomUrl}
+                alt="Gambar pembahasan"
+                className="max-w-full max-h-[75vh] object-contain rounded-lg bg-white p-2"
+              />
+            </div>
+          </div>
+        </div>
+      )}
+    </>
   );
 }
 
@@ -103,6 +179,7 @@ function formatSvgLatexText(svg: string): string {
 
 export function QuestionVisual({ question, compact = false }: QuestionVisualProps) {
   const [lightboxOpen, setLightboxOpen] = useState(false);
+  const [lightboxImgUrl, setLightboxImgUrl] = useState<string | null>(null);
 
   const sanitizedSvg = useMemo(() => {
     if (question.visual_kind !== "svg" || !question.visual_svg) return null;
@@ -115,7 +192,14 @@ export function QuestionVisual({ question, compact = false }: QuestionVisualProp
     });
   }, [question.visual_kind, question.visual_svg]);
 
-  const imgUrl = resolveAssetUrl(question.visual_data_url);
+  const resolvedImages = useMemo(
+    () =>
+      getQuestionImageUrls(question)
+        .map((u) => resolveAssetUrl(u))
+        .filter((u): u is string => Boolean(u)),
+    [question]
+  );
+  const imgUrl = resolvedImages[0] ?? null;
 
   if (!hasQuestionVisual(question)) return null;
 
@@ -124,6 +208,8 @@ export function QuestionVisual({ question, compact = false }: QuestionVisualProp
       ? "Grafik Presisi"
       : question.visual_kind === "svg"
       ? "Diagram Vektor"
+      : resolvedImages.length > 1
+      ? `Gambar Soal (${resolvedImages.length})`
       : "Gambar PDF";
 
   return (
@@ -142,29 +228,62 @@ export function QuestionVisual({ question, compact = false }: QuestionVisualProp
           </button>
         </div>
 
-        <button
-          type="button"
-          onClick={() => setLightboxOpen(true)}
-          className={`w-full flex items-center justify-center p-4 sm:p-5 cursor-zoom-in overflow-x-auto ${
-            compact ? "max-h-60" : "max-h-[360px]"
+        <div
+          className={`w-full flex items-center justify-center p-4 sm:p-5 overflow-x-auto ${
+            compact ? "max-h-72" : "max-h-[400px]"
           }`}
         >
           {question.visual_kind === "svg" && sanitizedSvg ? (
-            <div
-              className="w-full flex items-center justify-center px-2 [&>svg]:max-w-full [&>svg]:max-h-[290px] [&>svg]:h-auto [&>svg]:overflow-visible"
+            <button
+              type="button"
+              onClick={() => {
+                setLightboxImgUrl(null);
+                setLightboxOpen(true);
+              }}
+              className="w-full flex items-center justify-center px-2 cursor-zoom-in [&>svg]:max-w-full [&>svg]:max-h-[290px] [&>svg]:h-auto [&>svg]:overflow-visible"
               dangerouslySetInnerHTML={{ __html: sanitizedSvg }}
             />
+          ) : resolvedImages.length > 1 ? (
+            <div className="w-full grid grid-cols-2 gap-2.5">
+              {resolvedImages.map((src, i) => (
+                <button
+                  key={`${src}-${i}`}
+                  type="button"
+                  onClick={() => {
+                    setLightboxImgUrl(src);
+                    setLightboxOpen(true);
+                  }}
+                  className="rounded-xl bg-white p-1.5 flex items-center justify-center cursor-zoom-in overflow-hidden shadow-sm"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={src}
+                    alt={question.visual_caption || `Visual soal ${i + 1}`}
+                    className="max-w-full max-h-[220px] object-contain rounded-lg"
+                  />
+                </button>
+              ))}
+            </div>
           ) : imgUrl ? (
-            // eslint-disable-next-line @next/next/no-img-element
-            <img
-              src={imgUrl}
-              alt={question.visual_caption || "Visual soal"}
-              className={`max-w-full max-h-[300px] object-contain rounded-lg ${
-                question.visual_kind === "pdf_image" ? "bg-white p-2.5 sm:p-3 shadow-sm" : ""
-              }`}
-            />
+            <button
+              type="button"
+              onClick={() => {
+                setLightboxImgUrl(imgUrl);
+                setLightboxOpen(true);
+              }}
+              className="w-full flex items-center justify-center cursor-zoom-in"
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element */}
+              <img
+                src={imgUrl}
+                alt={question.visual_caption || "Visual soal"}
+                className={`max-w-full max-h-[300px] object-contain rounded-lg ${
+                  question.visual_kind === "pdf_image" ? "bg-white p-2.5 sm:p-3 shadow-sm" : ""
+                }`}
+              />
+            </button>
           ) : null}
-        </button>
+        </div>
 
         {question.visual_caption && (
           <div className="px-3 py-2 text-xs text-slate-300 bg-slate-950/60 border-t border-slate-800">
@@ -195,18 +314,18 @@ export function QuestionVisual({ question, compact = false }: QuestionVisualProp
               </button>
             </div>
             <div className="flex-1 overflow-auto flex items-center justify-center min-h-[300px]">
-              {question.visual_kind === "svg" && sanitizedSvg ? (
+              {question.visual_kind === "svg" && sanitizedSvg && !lightboxImgUrl ? (
                 <div
                   className="w-full max-w-4xl flex items-center justify-center px-6 [&>svg]:w-full [&>svg]:max-h-[75vh] [&>svg]:h-auto [&>svg]:overflow-visible"
                   dangerouslySetInnerHTML={{ __html: sanitizedSvg }}
                 />
-              ) : imgUrl ? (
+              ) : (lightboxImgUrl || imgUrl) ? (
                 // eslint-disable-next-line @next/next/no-img-element
                 <img
-                  src={imgUrl}
+                  src={lightboxImgUrl || imgUrl || ""}
                   alt={question.visual_caption || "Visual soal"}
                   className={`max-w-full max-h-[75vh] object-contain rounded-lg ${
-                    question.visual_kind === "pdf_image" ? "bg-white p-3 sm:p-4 shadow-md" : ""
+                    question.visual_kind === "pdf_image" || lightboxImgUrl ? "bg-white p-3 sm:p-4 shadow-md" : ""
                   }`}
                 />
               ) : null}

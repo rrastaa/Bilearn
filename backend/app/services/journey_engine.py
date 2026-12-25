@@ -53,6 +53,7 @@ def _split_material_into_stage_chunks(
     source_text: str,
     source_sections: list[SourceSection],
     target_chars_per_stage: int = 24000,
+    requested_stages: int = 0,
 ) -> list[tuple[str, str]]:
     """
     Splits uploaded material into ordered, bite-sized chunks with NO upper stage cap
@@ -69,6 +70,42 @@ def _split_material_into_stage_chunks(
         ]
 
     chunks: list[tuple[str, str]] = []
+
+    if requested_stages > 0:
+        n_chunks = max(1, min(100, requested_stages))
+        if len(valid_secs) >= 2:
+            full_text = "\n\n".join(
+                f"=== {s.name} ===\n{s.text.strip()}" for s in valid_secs
+            ).strip()
+        else:
+            full_text = valid_secs[0].text.strip()
+        total_len = len(full_text)
+        if n_chunks == 1:
+            return [("Bagian 1", full_text)]
+        paragraphs = [p for p in full_text.split("\n\n") if p.strip()]
+        if len(paragraphs) < n_chunks:
+            chunk_size = max(1, math.ceil(total_len / n_chunks))
+            out: list[tuple[str, str]] = []
+            for i in range(n_chunks):
+                part = full_text[i * chunk_size : (i + 1) * chunk_size].strip()
+                if part:
+                    out.append((f"Bagian {i + 1}/{n_chunks}", part))
+            return out
+        target_per_chunk = total_len / n_chunks
+        current: list[str] = []
+        curr_len = 0
+        part_idx = 1
+        for p in paragraphs:
+            if curr_len >= target_per_chunk and len(chunks) < n_chunks - 1 and current:
+                chunks.append((f"Bagian {part_idx}/{n_chunks}", "\n\n".join(current)))
+                current = []
+                curr_len = 0
+                part_idx += 1
+            current.append(p)
+            curr_len += len(p)
+        if current:
+            chunks.append((f"Bagian {part_idx}/{n_chunks}", "\n\n".join(current)))
+        return chunks
 
     if len(valid_secs) >= 2:
         for sec in valid_secs:
@@ -188,7 +225,11 @@ async def plan_journey_stages(
     for the first INITIAL_AI_PLANNED_STAGES (5) stages; remaining stages are saved with their full
     source_chunk and enriched on-demand when opened.
     """
-    raw_chunks = _split_material_into_stage_chunks(req.source_text, req.source_sections)
+    raw_chunks = _split_material_into_stage_chunks(
+        req.source_text,
+        req.source_sections,
+        requested_stages=req.stage_count,
+    )
     n_regular = len(raw_chunks)
 
     system_prompt = (

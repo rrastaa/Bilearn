@@ -1,9 +1,10 @@
 import json
 import uuid
 from datetime import datetime, timedelta, timezone
+from pathlib import Path
 from typing import Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Request
+from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy import desc, select
@@ -11,6 +12,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.api.settings import load_app_settings
 from app.core.auth import get_current_user_id
+from app.core.config import IMAGES_DIR
 from app.core.database import AsyncSessionLocal, get_db
 from app.models.db_models import QuizAttemptDB, QuizSetDB
 from app.models.schemas import (
@@ -160,6 +162,59 @@ async def get_quiz(
     if row.user_id != user_id:
         raise HTTPException(status_code=403, detail="Anda tidak memiliki akses ke kuis ini.")
     return _row_to_quiz_set(row)
+
+
+class UpdateQuizRequest(BaseModel):
+    title: Optional[str] = None
+    source_summary: Optional[str] = None
+    questions: list[QuizQuestion]
+
+
+@router.put("/{quiz_id}", response_model=QuizSet)
+async def update_quiz(
+    quiz_id: str,
+    payload: UpdateQuizRequest,
+    user_id: str = Depends(get_current_user_id),
+    db: AsyncSession = Depends(get_db),
+):
+    row = await db.get(QuizSetDB, quiz_id)
+    if not row:
+        raise HTTPException(status_code=404, detail="Kuis tidak ditemukan.")
+    if row.user_id != user_id:
+        raise HTTPException(status_code=403, detail="Anda tidak memiliki akses ke kuis ini.")
+    if not payload.questions:
+        raise HTTPException(status_code=400, detail="Minimal harus ada 1 soal.")
+
+    if payload.title is not None and payload.title.strip():
+        row.title = payload.title.strip()
+    if payload.source_summary is not None:
+        row.source_summary = payload.source_summary
+    row.questions_json = json.dumps(
+        [q.model_dump() for q in payload.questions], ensure_ascii=False
+    )
+    row.updated_at = datetime.now(timezone.utc)
+    await db.commit()
+    await db.refresh(row)
+    return _row_to_quiz_set(row)
+
+
+@router.post("/upload-image")
+async def upload_question_image(
+    file: UploadFile = File(...),
+    user_id: str = Depends(get_current_user_id),
+):
+    ext = Path(file.filename or "image.png").suffix.lower().lstrip(".")
+    if ext not in ("png", "jpg", "jpeg", "webp", "gif"):
+        raise HTTPException(status_code=400, detail="Format gambar harus PNG, JPG, WEBP, atau GIF.")
+    data = await file.read()
+    if not data:
+        raise HTTPException(status_code=400, detail="File gambar kosong.")
+    if len(data) > 10 * 1024 * 1024:
+        raise HTTPException(status_code=400, detail="Ukuran gambar maksimal 10 MB.")
+    out_name = f"qimg_{uuid.uuid4().hex[:12]}.{ext}"
+    out_path = IMAGES_DIR / out_name
+    out_path.write_bytes(data)
+    return {"url": f"/storage/images/{out_name}"}
 
 
 @router.delete("/{quiz_id}")

@@ -8,6 +8,7 @@ interface BottomSheetProps {
   onClose: () => void;
   title?: string;
   subtitle?: string;
+  headerAction?: React.ReactNode;
   maxWidthClass?: string;
   children: React.ReactNode;
 }
@@ -17,6 +18,7 @@ export function BottomSheet({
   onClose,
   title,
   subtitle,
+  headerAction,
   maxWidthClass = "sm:max-w-lg",
   children,
 }: BottomSheetProps) {
@@ -110,13 +112,16 @@ export function BottomSheet({
                 </h2>
               )}
             </div>
-            <button
-              type="button"
-              onClick={onClose}
-              className="p-1.5 rounded-full text-slate-400 hover:bg-slate-200/60 dark:hover:bg-[#2B2944] cursor-pointer shrink-0"
-            >
-              <X className="w-4 h-4" />
-            </button>
+            <div className="flex items-center gap-1.5 shrink-0">
+              {headerAction}
+              <button
+                type="button"
+                onClick={onClose}
+                className="p-1.5 rounded-full text-slate-400 hover:bg-slate-200/60 dark:hover:bg-[#2B2944] cursor-pointer shrink-0"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
           </div>
         </div>
 

@@ -60,8 +60,15 @@ import {
   logoutAccount,
   recordAttempt,
   setAuthToken,
+  startJourneyStage,
   updateProfile,
 } from "@/lib/api";
+import {
+  estimateStageRemaining,
+  formatEtaClock,
+  formatEtaRemaining,
+  recordTimingSample,
+} from "@/lib/etaEstimator";
 import { balanceQuestionsForPlay } from "@/lib/answerBalancer";
 import {
   clearPlaySession,
@@ -77,6 +84,7 @@ import type {
   AuthUser,
   DashboardStats,
   Journey,
+  JourneyStage,
   JourneySummary,
   PlayConfig,
   QuestionTypeItem,
@@ -199,11 +207,137 @@ export default function HomePage() {
     timerSeconds: number;
     timerMode?: TimerMode;
   } | null>(null);
+  const [bgStageGen, setBgStageGen] = useState<{
+    active: boolean;
+    journey: Journey;
+    stage: JourneyStage;
+    elapsedSec: number;
+    attemptInfo: string | null;
+    error: string | null;
+    readyQuiz: QuizSet | null;
+  } | null>(null);
+  const bgStageAbortRef = useRef<AbortController | null>(null);
+  const bgStageCancelledRef = useRef(false);
   const viewRef = useRef<ViewMode>(view);
   const prevViewRef = useRef<ViewMode>(view);
   const viewHistoryRef = useRef<ViewMode[]>([]);
   const skipHistoryPushRef = useRef(false);
   const [swipeBackOffset, setSwipeBackOffset] = useState(0);
+
+  useEffect(() => {
+    if (!bgStageGen?.active) return;
+    const startedAt = Date.now() - bgStageGen.elapsedSec * 1000;
+    const id = setInterval(() => {
+      setBgStageGen((prev) =>
+        prev && prev.active
+          ? { ...prev, elapsedSec: Math.floor((Date.now() - startedAt) / 1000) }
+          : prev
+      );
+    }, 1000);
+    return () => clearInterval(id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [bgStageGen?.active, bgStageGen?.stage.id]);
+
+  const openStageQuizInArena = (quiz: QuizSet, journey: Journey, stage: JourneyStage) => {
+    setActiveJourney(journey);
+    setActiveJourneyStage({ journeyId: journey.id, stageId: stage.id });
+    const savedJourneyTimer = loadTimerPref("journey", journey.id, authUser?.id);
+    startArenaWithQuiz(quiz, undefined, {
+      timer_seconds: savedJourneyTimer?.timer_seconds ?? settings.timer_seconds,
+      timer_mode: savedJourneyTimer?.timer_mode ?? settings.timer_mode ?? "per_question",
+      speed_scoring: settings.speed_scoring,
+      sfx_enabled: settings.sfx_enabled,
+      instant_explanation: settings.instant_explanation,
+    });
+  };
+
+  const handleCancelStageGen = () => {
+    bgStageCancelledRef.current = true;
+    bgStageAbortRef.current?.abort();
+    setBgStageGen(null);
+  };
+
+  const handleLaunchStageInBg = async (journey: Journey, stage: JourneyStage) => {
+    bgStageCancelledRef.current = false;
+    const needsGeneration = !stage.quiz_id;
+    setBgStageGen({
+      active: true,
+      journey,
+      stage,
+      elapsedSec: 0,
+      attemptInfo: null,
+      error: null,
+      readyQuiz: null,
+    });
+
+    const maxAttempts = 3;
+    const genStartMs = Date.now();
+    let lastErr: unknown = null;
+    for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+      if (bgStageCancelledRef.current) return;
+      const controller = new AbortController();
+      bgStageAbortRef.current = controller;
+      try {
+        if (attempt > 1) {
+          setBgStageGen((prev) =>
+            prev ? { ...prev, attemptInfo: `Mencoba ulang (${attempt}/${maxAttempts})...` } : prev
+          );
+        }
+        const quiz = await startJourneyStage(journey.id, stage.id, controller.signal);
+        if (bgStageCancelledRef.current) return;
+        if (needsGeneration) {
+          recordTimingSample(
+            "stage",
+            (Date.now() - genStartMs) / 1000,
+            Math.max(1, quiz.questions.length || stage.question_count),
+            journey.visual_mode !== "none"
+          );
+        }
+        // Refresh journey so stage.quiz_id is updated
+        getJourney(journey.id)
+          .then((fresh) => {
+            setActiveJourney((curr) => (curr?.id === fresh.id ? fresh : curr));
+          })
+          .catch(() => {});
+
+        if (viewRef.current === "journey") {
+          setBgStageGen(null);
+          openStageQuizInArena(quiz, journey, stage);
+        } else {
+          setBgStageGen({
+            active: false,
+            journey,
+            stage,
+            elapsedSec: 0,
+            attemptInfo: null,
+            error: null,
+            readyQuiz: quiz,
+          });
+        }
+        return;
+      } catch (e) {
+        if (bgStageCancelledRef.current || (e as Error).name === "AbortError") {
+          return;
+        }
+        lastErr = e;
+        if (attempt < maxAttempts) {
+          await new Promise((r) => setTimeout(r, 1500 * attempt));
+        }
+      }
+    }
+
+    if (!bgStageCancelledRef.current) {
+      setBgStageGen({
+        active: false,
+        journey,
+        stage,
+        elapsedSec: 0,
+        attemptInfo: null,
+        error: lastErr instanceof Error ? lastErr.message : "Gagal menyiapkan soal Stage ini.",
+        readyQuiz: null,
+      });
+    }
+  };
 
   useEffect(() => {
     const prev = prevViewRef.current;
@@ -707,11 +841,10 @@ export default function HomePage() {
   return (
     <div className="min-h-screen flex flex-col">
       {/* Top Navigation */}
-      <div
-        aria-hidden="true"
-        className="fixed top-0 inset-x-0 z-[60] h-[env(safe-area-inset-top,0px)] bg-white dark:bg-[#1B1A2E] pointer-events-none no-print"
-      />
-      <header className="fixed top-0 inset-x-0 z-50 border-b border-[#ECECF6] dark:border-[#2B2944] bg-white dark:bg-[#1B1A2E] pt-safe no-print">
+      <header
+        style={{ paddingTop: "env(safe-area-inset-top, 0px)" }}
+        className="fixed top-0 inset-x-0 z-50 border-b border-[#ECECF6] dark:border-[#2B2944] bg-white dark:bg-[#1B1A2E] no-print"
+      >
         <div className="max-w-6xl mx-auto px-3 sm:px-4 h-14 sm:h-16 flex items-center justify-between gap-3">
           <button
             type="button"
@@ -904,7 +1037,11 @@ export default function HomePage() {
           </nav>
         </div>
       </header>
-      <div aria-hidden="true" className="pt-safe no-print">
+      <div
+        aria-hidden="true"
+        style={{ paddingTop: "env(safe-area-inset-top, 0px)" }}
+        className="no-print"
+      >
         <div className="h-14 sm:h-16 border-b border-transparent" />
       </div>
 
@@ -1019,17 +1156,21 @@ export default function HomePage() {
         {view === "journey" && activeJourney && (
           <JourneyMapView
             journey={activeJourney}
+            bgStageGen={
+              bgStageGen
+                ? {
+                    active: bgStageGen.active,
+                    journeyId: bgStageGen.journey.id,
+                    stageId: bgStageGen.stage.id,
+                    elapsedSec: bgStageGen.elapsedSec,
+                    attemptInfo: bgStageGen.attemptInfo,
+                  }
+                : null
+            }
+            onLaunchStage={handleLaunchStageInBg}
+            onCancelStageLaunch={handleCancelStageGen}
             onStartStageQuiz={(quiz, journey, stage) => {
-              setActiveJourney(journey);
-              setActiveJourneyStage({ journeyId: journey.id, stageId: stage.id });
-              const savedJourneyTimer = loadTimerPref("journey", journey.id, authUser?.id);
-              startArenaWithQuiz(quiz, undefined, {
-                timer_seconds: savedJourneyTimer?.timer_seconds ?? settings.timer_seconds,
-                timer_mode: savedJourneyTimer?.timer_mode ?? settings.timer_mode ?? "per_question",
-                speed_scoring: settings.speed_scoring,
-                sfx_enabled: settings.sfx_enabled,
-                instant_explanation: settings.instant_explanation,
-              });
+              openStageQuizInArena(quiz, journey, stage);
             }}
             onOpenStageStudySheet={handleOpenStudyFromLibrary}
           />
@@ -1156,6 +1297,10 @@ export default function HomePage() {
             quiz={activeQuiz}
             defaultPlayConfig={playConfig}
             savedSession={savedSessions[activeQuiz.id] || null}
+            onQuizUpdated={(updated) => {
+              setActiveQuiz(updated);
+              refreshLibrary();
+            }}
             onPlay={(cfg) => {
               saveTimerPref(
                 "quiz",
@@ -1176,6 +1321,122 @@ export default function HomePage() {
           />
         )}
       </main>
+
+      {/* Floating Background Stage Generation / Stage Ready Pill */}
+      {view !== "arena" &&
+        bgStageGen &&
+        ((bgStageGen.active && view !== "journey") ||
+          Boolean(bgStageGen.readyQuiz) ||
+          Boolean(bgStageGen.error)) && (() => {
+          const eta = estimateStageRemaining(
+            bgStageGen.stage.question_count,
+            bgStageGen.journey.visual_mode !== "none",
+            bgStageGen.stage.key_points.length === 0 && bgStageGen.stage.stage_type !== "boss",
+            bgStageGen.elapsedSec
+          );
+          return (
+            <div className="fixed inset-x-0 bottom-[calc(5.25rem+env(safe-area-inset-bottom,0px))] sm:bottom-6 z-[46] px-4 flex justify-center pointer-events-none no-print">
+              {bgStageGen.readyQuiz ? (
+                <div className="pointer-events-auto w-full max-w-md rounded-2xl border border-emerald-500/40 bg-white/95 dark:bg-[#1B1A2E]/95 backdrop-blur-md shadow-[0_12px_36px_rgba(16,185,129,0.28)] px-4 py-2.5 flex items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0" />
+                    <div className="min-w-0">
+                      <div className="text-xs font-extrabold text-emerald-600 dark:text-emerald-400">
+                        Stage {bgStageGen.stage.stage_order} Siap Dimainkan!
+                      </div>
+                      <div className="text-xs font-bold text-slate-700 dark:text-slate-200 truncate">
+                        {bgStageGen.stage.title}
+                      </div>
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => {
+                        const target = bgStageGen;
+                        setBgStageGen(null);
+                        if (target.readyQuiz) {
+                          openStageQuizInArena(target.readyQuiz, target.journey, target.stage);
+                        }
+                      }}
+                      className="btn-pill-primary inline-flex items-center gap-1 px-3.5 py-1.5 text-xs font-extrabold cursor-pointer"
+                    >
+                      <Play className="w-3 h-3 fill-current" />
+                      <span>Main</span>
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setBgStageGen(null)}
+                      className="p-1.5 rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                      title="Tutup"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              ) : bgStageGen.error ? (
+                <div className="pointer-events-auto w-full max-w-md rounded-2xl border border-rose-500/40 bg-white/95 dark:bg-[#1B1A2E]/95 backdrop-blur-md shadow-xl px-4 py-2.5 flex items-center justify-between gap-2.5">
+                  <div className="min-w-0">
+                    <div className="text-xs font-extrabold text-rose-600 dark:text-rose-400">
+                      Gagal Siapkan Stage {bgStageGen.stage.stage_order}
+                    </div>
+                    <div className="text-[11px] text-slate-600 dark:text-slate-300 truncate">
+                      {bgStageGen.error}
+                    </div>
+                  </div>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      onClick={() => handleLaunchStageInBg(bgStageGen.journey, bgStageGen.stage)}
+                      className="px-3 py-1.5 rounded-xl bg-[#6949FF] hover:bg-[#7A5BFF] text-white text-xs font-extrabold cursor-pointer"
+                    >
+                      Coba Lagi
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setBgStageGen(null)}
+                      className="p-1.5 rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
+                    >
+                      <X className="w-4 h-4" />
+                    </button>
+                  </div>
+                </div>
+              ) : (
+                <div className="pointer-events-auto w-full max-w-md rounded-2xl border border-[#6949FF]/40 bg-white/95 dark:bg-[#1B1A2E]/95 backdrop-blur-md shadow-[0_10px_30px_rgba(18,17,33,0.35)] px-3.5 py-2.5 flex items-center justify-between gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setActiveJourney(bgStageGen.journey);
+                      setView("journey");
+                    }}
+                    className="flex items-center gap-2.5 min-w-0 flex-1 text-left cursor-pointer"
+                  >
+                    <Loader2 className="w-4 h-4 animate-spin text-[#6949FF] shrink-0" />
+                    <div className="min-w-0">
+                      <div className="text-xs font-extrabold text-[#6949FF] dark:text-[#C4B5FF] truncate">
+                        Menyiapkan Stage {bgStageGen.stage.stage_order}
+                      </div>
+                      <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 truncate">
+                        {formatEtaClock(bgStageGen.elapsedSec)} ·{" "}
+                        {eta.remainingSec > 0
+                          ? formatEtaRemaining(eta.remainingSec)
+                          : "Hampir selesai..."}
+                        {bgStageGen.attemptInfo ? ` · ${bgStageGen.attemptInfo}` : ""}
+                      </div>
+                    </div>
+                  </button>
+                  <button
+                    type="button"
+                    onClick={handleCancelStageGen}
+                    className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-extrabold shrink-0 cursor-pointer"
+                  >
+                    Batalkan
+                  </button>
+                </div>
+              )}
+            </div>
+          );
+        })()}
 
       {/* Floating Background Generation Status / Quiz Ready Pill (visible on other tabs) */}
       {view !== "create" && view !== "arena" && (bgGenStatus.active || bgGenStatus.hasError || readyQuiz) && (
