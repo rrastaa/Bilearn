@@ -818,8 +818,11 @@ export default function HomePage() {
         initialMode={authUser?.is_guest ? "register" : "login"}
         subtitle={
           authUser?.is_guest
-            ? "Buat akun atau masuk dengan Google/Apple agar progres Mode Tamu milikmu tersimpan permanen."
+            ? "Buat akun atau masuk dengan Google agar progres Mode Tamu milikmu tersimpan permanen."
             : undefined
+        }
+        onCancelToGuest={
+          authUser?.is_guest ? () => setAuthGateVisible(false) : undefined
         }
         onAuthenticated={(u) => {
           resetWorkspaceState();
@@ -1230,13 +1233,18 @@ export default function HomePage() {
             onToggleTheme={applyTheme}
             onBack={() => setView("account")}
             onUserUpdated={(nextUser) => setAuthUser(nextUser)}
-            onLogout={async () => {
-              await logoutAccount();
-              setAuthUser(null);
-              resetWorkspaceState();
-              setView("dashboard");
-              setAuthGateVisible(true);
-            }}
+            onRegisterAccount={() => setAuthGateVisible(true)}
+            onLogout={
+              authUser?.is_guest
+                ? undefined
+                : async () => {
+                    await logoutAccount();
+                    setAuthUser(null);
+                    resetWorkspaceState();
+                    setView("dashboard");
+                    setAuthGateVisible(true);
+                  }
+            }
             onSettingsSaved={(next) => {
               setSettings(next);
               setPlayConfig({

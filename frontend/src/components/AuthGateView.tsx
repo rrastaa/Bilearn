@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import {
   AlertCircle,
+  ArrowLeft,
   ArrowRight,
   Loader2,
   Lock,
@@ -24,12 +25,14 @@ interface AuthGateViewProps {
   onAuthenticated: (user: AuthUser) => void;
   initialMode?: "login" | "register";
   subtitle?: string;
+  onCancelToGuest?: () => void;
 }
 
 export function AuthGateView({
   onAuthenticated,
   initialMode = "login",
   subtitle,
+  onCancelToGuest,
 }: AuthGateViewProps) {
   const [mode, setMode] = useState<"login" | "register">(initialMode);
   const [email, setEmail] = useState("");
@@ -346,22 +349,34 @@ export function AuthGateView({
             </button> */}
           </div>
 
-          {/* Guest Button */}
-          <button
-            type="button"
-            disabled={loading || guestLoading}
-            onClick={handleGuest}
-            className="w-full h-11 rounded-2xl bg-[#EFEFF8] dark:bg-[#232138] hover:bg-[#E5E4F4] dark:hover:bg-[#2C2946] text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-60"
-          >
-            {guestLoading ? (
-              <Loader2 className="w-4 h-4 animate-spin" />
-            ) : (
-              <>
-                <Sparkles className="w-4 h-4 text-[#6949FF] dark:text-[#9D85FF]" />
-                <span>Masuk sebagai Tamu (Guest)</span>
-              </>
-            )}
-          </button>
+          {/* Guest Button / Back to Guest Mode */}
+          {onCancelToGuest ? (
+            <button
+              type="button"
+              disabled={loading}
+              onClick={onCancelToGuest}
+              className="w-full h-11 rounded-2xl bg-[#EFEFF8] dark:bg-[#232138] hover:bg-[#E5E4F4] dark:hover:bg-[#2C2946] text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-60"
+            >
+              <ArrowLeft className="w-4 h-4 text-[#6949FF] dark:text-[#9D85FF]" />
+              <span>Kembali ke Mode Tamu</span>
+            </button>
+          ) : (
+            <button
+              type="button"
+              disabled={loading || guestLoading}
+              onClick={handleGuest}
+              className="w-full h-11 rounded-2xl bg-[#EFEFF8] dark:bg-[#232138] hover:bg-[#E5E4F4] dark:hover:bg-[#2C2946] text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-60"
+            >
+              {guestLoading ? (
+                <Loader2 className="w-4 h-4 animate-spin" />
+              ) : (
+                <>
+                  <Sparkles className="w-4 h-4 text-[#6949FF] dark:text-[#9D85FF]" />
+                  <span>Masuk sebagai Tamu (Guest)</span>
+                </>
+              )}
+            </button>
+          )}
         </div>
       </div>
     </div>

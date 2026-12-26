@@ -362,7 +362,7 @@ export function AccountView({
             type="button"
             onClick={onOpenSettings}
             className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full bg-black/20 hover:bg-black/30 backdrop-blur-sm text-white text-xs font-extrabold transition cursor-pointer"
-            title="Ubah Profil, Pengaturan, atau Keluar"
+            title={user.is_guest ? "Pengaturan & Daftar Akun" : "Ubah Profil, Pengaturan, atau Keluar"}
           >
             <SettingsIcon className="w-3.5 h-3.5" />
             <span>Settings</span>

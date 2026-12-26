@@ -866,7 +866,7 @@ export function JourneyMapView({
                 ref={stage.id === activeStageId ? activeNodeRef : undefined}
                 style={{ left: x, top: y }}
                 className={`absolute -translate-x-1/2 -translate-y-1/2 flex flex-col items-center ${
-                  activeGenStage?.id === stage.id ? "z-40" : isArmed ? "z-30" : "z-10"
+                  activeGenStage?.id === stage.id || isArmed ? "z-30" : "z-10"
                 }`}
                 onClick={(e) => e.stopPropagation()}
               >
