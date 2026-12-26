@@ -93,32 +93,32 @@ export function StudySheetView({
 
   return (
     <div className="max-w-3xl mx-auto space-y-6">
-      {/* Top Responsive Action Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5 no-print">
+      {/* Top Action Bar (Desktop shows 4 actions on right; Mobile keeps top clean with only Back) */}
+      <div className="flex items-center justify-between gap-2.5 no-print">
         <button
           type="button"
           onClick={onBack}
-          className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 transition cursor-pointer self-start"
+          className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 transition cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
           <span>Kembali ke Library</span>
         </button>
 
-        <div className="relative grid grid-cols-4 sm:flex sm:items-center gap-1.5 w-full sm:w-auto">
+        <div className="relative hidden sm:flex items-center gap-1.5">
           <button
             type="button"
             onClick={() => {
               setShowPlaySettings((v) => !v);
               setShowExportMenu(false);
             }}
-            className={`inline-flex items-center justify-center gap-1 px-2 sm:px-3 py-2 sm:py-1.5 rounded-xl border text-[11px] sm:text-xs font-semibold transition cursor-pointer ${
+            className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition cursor-pointer ${
               showPlaySettings
                 ? "border-indigo-500 bg-indigo-500/10 text-indigo-600 dark:text-indigo-300"
                 : "border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
             }`}
           >
             <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">Atur</span>
+            <span>Atur</span>
           </button>
 
           <button
@@ -128,23 +128,23 @@ export function StudySheetView({
               setShowPlaySettings(false);
               setShowExportMenu(false);
             }}
-            className={`inline-flex items-center justify-center gap-1 px-2 sm:px-3 py-2 sm:py-1.5 rounded-xl border text-[11px] sm:text-xs font-semibold transition cursor-pointer ${
+            className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition cursor-pointer ${
               editMode
                 ? "border-[#6949FF] bg-[#6949FF] text-white"
                 : "border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-[#6949FF]/50 hover:text-[#6949FF]"
             }`}
           >
             <Pencil className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">{editMode ? "Selesai" : "Edit"}</span>
+            <span>{editMode ? "Selesai" : "Edit"}</span>
           </button>
 
           <button
             type="button"
             onClick={() => setShowShareModal(true)}
-            className="inline-flex items-center justify-center gap-1 px-2 sm:px-3 py-2 sm:py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-[#6949FF]/50 hover:text-[#6949FF] text-[11px] sm:text-xs font-semibold transition cursor-pointer"
+            className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-[#6949FF]/50 hover:text-[#6949FF] text-xs font-semibold transition cursor-pointer"
           >
             <Share2 className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">Bagikan</span>
+            <span>Bagikan</span>
           </button>
 
           <button
@@ -153,14 +153,14 @@ export function StudySheetView({
               setShowExportMenu((v) => !v);
               setShowPlaySettings(false);
             }}
-            className={`inline-flex items-center justify-center gap-1 px-2 sm:px-3 py-2 sm:py-1.5 rounded-xl border text-[11px] sm:text-xs font-semibold transition cursor-pointer ${
+            className={`inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-semibold transition cursor-pointer ${
               showExportMenu
                 ? "border-indigo-500 bg-indigo-500/10 text-indigo-600 dark:text-indigo-300"
                 : "border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
             }`}
           >
             <Download className="w-3.5 h-3.5 shrink-0" />
-            <span className="truncate">Ekspor</span>
+            <span>Ekspor</span>
           </button>
 
           {showExportMenu && (
@@ -205,40 +205,65 @@ export function StudySheetView({
         </div>
       ) : (
         <>
-      {/* Calm, Spacious Study Sheet Header with Quizzo Cover Strip */}
-      <div className="card-surface print-avoid-break rounded-3xl overflow-hidden">
-        <div
-          className={`no-print relative h-20 bg-gradient-to-r ${cover.gradient} px-5 sm:px-7 flex items-center justify-between overflow-hidden`}
-        >
-          <div className="pointer-events-none absolute -right-8 -top-8 w-28 h-28 rounded-full bg-white/15" />
-          <div className="relative flex items-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-white/20 backdrop-blur-sm flex items-center justify-center">
-              <QuizCoverIcon emoji={cover.emoji} variant="banner" className="w-6 h-6" />
-            </div>
-            <span className="text-xs font-extrabold px-3 py-1 rounded-full bg-black/20 text-white backdrop-blur-sm">
-              {quiz.questions.length} Soal ·{" "}
-              {quiz.source_mode === "strict" ? "Khusus Materi" : "Materi + Pengayaan"}
-            </span>
+      {/* Calm, Spacious Study Sheet Header with Unified Editorial Gradient Hero */}
+      <div className="card-surface print-avoid-break rounded-3xl">
+        {/* Print-only plain title header (so PDF export stays crisp without gradient fill) */}
+        <div className="hidden print:block pb-3 space-y-1">
+          <h1 className="text-2xl font-black tracking-tight text-slate-900 leading-snug">
+            {quiz.title}
+          </h1>
+          <div className="text-xs font-semibold text-slate-600">
+            {quiz.questions.length} Soal ·{" "}
+            {quiz.source_mode === "strict" ? "Khusus Materi" : "Materi + Pengayaan"}
           </div>
-          {quiz.play_count > 0 && (
-            <span className="relative hidden sm:inline text-xs font-bold text-white/95">
-              Akurasi terbaik {quiz.best_accuracy}%
-            </span>
-          )}
         </div>
 
-        <div className="p-5 sm:p-7 space-y-5">
-          <div className="space-y-2">
-            <h1 className="text-xl sm:text-2xl font-black tracking-tight text-slate-900 dark:text-white leading-snug">
+        {/* Screen Gradient Hero Banner (Mobile + Desktop) */}
+        <div
+          className={`no-print relative rounded-t-3xl bg-gradient-to-br ${cover.gradient} px-5 py-5 sm:px-7 sm:py-6 overflow-hidden`}
+        >
+          {/* Decorative Ambient Orbs + Readability Scrim */}
+          <div className="pointer-events-none absolute -right-10 -top-12 w-40 h-40 rounded-full bg-white/15 blur-xs" />
+          <div className="pointer-events-none absolute -left-8 -bottom-14 w-32 h-32 rounded-full bg-black/10 blur-md" />
+          <div className="pointer-events-none absolute inset-0 bg-gradient-to-t from-black/22 via-black/5 to-transparent" />
+
+          <div className="relative space-y-3.5 sm:space-y-4">
+            {/* Top Row: Icon + Metadata Pills */}
+            <div className="flex items-center justify-between gap-2.5 flex-wrap">
+              <div className="flex items-center gap-2.5 min-w-0">
+                <div className="w-10 h-10 sm:w-11 sm:h-11 rounded-2xl bg-white/20 ring-1 ring-white/30 backdrop-blur-md shadow-sm flex items-center justify-center shrink-0">
+                  <QuizCoverIcon emoji={cover.emoji} variant="banner" className="w-5 h-5 sm:w-6 sm:h-6" />
+                </div>
+                <div className="flex flex-wrap items-center gap-1.5">
+                  <span className="text-[11px] sm:text-xs font-extrabold px-2.5 py-1 rounded-full bg-black/20 ring-1 ring-white/15 text-white backdrop-blur-sm">
+                    {quiz.questions.length} Soal
+                  </span>
+                  <span className="text-[11px] sm:text-xs font-bold px-2.5 py-1 rounded-full bg-white/18 ring-1 ring-white/20 text-white backdrop-blur-sm">
+                    {quiz.source_mode === "strict" ? "Khusus Materi" : "Materi + Pengayaan"}
+                  </span>
+                </div>
+              </div>
+
+              {quiz.play_count > 0 && (
+                <span className="inline-flex items-center gap-1 text-[11px] sm:text-xs font-extrabold px-2.5 py-1 rounded-full bg-white/20 ring-1 ring-white/25 text-white backdrop-blur-sm shrink-0">
+                  Akurasi terbaik {quiz.best_accuracy}%
+                </span>
+              )}
+            </div>
+
+            {/* Editorial Title inside Gradient */}
+            <h1 className="text-xl sm:text-3xl font-black tracking-tight text-white leading-snug sm:leading-tight drop-shadow-[0_2px_10px_rgba(0,0,0,0.18)]">
               {quiz.title}
             </h1>
-
-            {quiz.source_summary && (
-              <p className="text-sm text-slate-600 dark:text-slate-400 leading-relaxed">
-                {quiz.source_summary}
-              </p>
-            )}
           </div>
+        </div>
+
+        <div className="p-4 sm:p-6 space-y-4">
+          {quiz.source_summary && (
+            <p className="text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
+              {quiz.source_summary}
+            </p>
+          )}
 
         {/* Collapsible Play Settings Drawer */}
         {showPlaySettings && (
@@ -321,6 +346,99 @@ export function StudySheetView({
             <Play className="w-4 h-4 fill-current" />
             <span>{savedSession ? "Main Baru" : "Mainkan Kuis"}</span>
           </button>
+        </div>
+
+        {/* Mobile Secondary Actions Strip (inside card, below Play button) */}
+        <div className="relative sm:hidden pt-3 border-t border-[#ECECF6] dark:border-[#2B2944] no-print">
+          <div className="grid grid-cols-4 gap-1.5">
+            <button
+              type="button"
+              onClick={() => {
+                setShowPlaySettings((v) => !v);
+                setShowExportMenu(false);
+              }}
+              className={`flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-2xl border text-[11px] font-bold transition cursor-pointer ${
+                showPlaySettings
+                  ? "border-indigo-500 bg-indigo-500/10 text-indigo-600 dark:text-indigo-300"
+                  : "border-transparent bg-slate-100/80 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 active:scale-95"
+              }`}
+            >
+              <SlidersHorizontal className="w-4 h-4 shrink-0" />
+              <span>Atur</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setEditMode((v) => !v);
+                setShowPlaySettings(false);
+                setShowExportMenu(false);
+              }}
+              className={`flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-2xl border text-[11px] font-bold transition cursor-pointer ${
+                editMode
+                  ? "border-[#6949FF] bg-[#6949FF] text-white"
+                  : "border-transparent bg-slate-100/80 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 active:scale-95"
+              }`}
+            >
+              <Pencil className="w-4 h-4 shrink-0" />
+              <span>Edit</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setShowExportMenu(false);
+                setShowShareModal(true);
+              }}
+              className="flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-2xl border border-transparent bg-slate-100/80 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 text-[11px] font-bold transition cursor-pointer active:scale-95"
+            >
+              <Share2 className="w-4 h-4 shrink-0" />
+              <span>Bagikan</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => {
+                setShowExportMenu((v) => !v);
+                setShowPlaySettings(false);
+              }}
+              className={`flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-2xl border text-[11px] font-bold transition cursor-pointer ${
+                showExportMenu
+                  ? "border-indigo-500 bg-indigo-500/10 text-indigo-600 dark:text-indigo-300"
+                  : "border-transparent bg-slate-100/80 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 active:scale-95"
+              }`}
+            >
+              <Download className="w-4 h-4 shrink-0" />
+              <span>Ekspor</span>
+            </button>
+          </div>
+
+          {showExportMenu && (
+            <div className="absolute right-0 top-full mt-2 z-30 w-48 rounded-2xl border border-slate-200 dark:border-slate-700 bg-white dark:bg-slate-900 shadow-xl p-1.5 space-y-1">
+              <button
+                type="button"
+                onClick={() => {
+                  setShowExportMenu(false);
+                  exportQuizMarkdown(quiz);
+                }}
+                className="w-full flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                <Download className="w-3.5 h-3.5 text-indigo-500" />
+                <span>Unduh Markdown (.md)</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setShowExportMenu(false);
+                  window.print();
+                }}
+                className="w-full flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
+              >
+                <Printer className="w-3.5 h-3.5 text-indigo-500" />
+                <span>Print / Simpan PDF</span>
+              </button>
+            </div>
+          )}
         </div>
         </div>
       </div>
