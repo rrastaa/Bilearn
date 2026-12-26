@@ -47,7 +47,8 @@ class RegisterRequest(BaseModel):
 
 
 class LoginRequest(BaseModel):
-    email: str
+    email: str = ""
+    identifier: str | None = None
     password: str
     guest_id: str | None = None
 
@@ -157,12 +158,29 @@ async def register(payload: RegisterRequest, db: AsyncSession = Depends(get_db))
 
 @router.post("/login", response_model=AuthResponse)
 async def login(payload: LoginRequest, db: AsyncSession = Depends(get_db)):
-    email_clean = payload.email.strip().lower()
-    res = await db.execute(select(UserDB).where(UserDB.email == email_clean))
-    user = res.scalar_one_or_none()
-    if not user or not verify_password(payload.password, user.password_hash):
-        raise HTTPException(status_code=401, detail="Email atau password salah.")
+    raw_id = (payload.identifier or payload.email or "").strip().lower()
+    if not raw_id:
+        raise HTTPException(status_code=400, detail="Masukkan email atau username.")
 
+    if "@" in raw_id and not raw_id.startswith("@"):
+        res = await db.execute(select(UserDB).where(UserDB.email == raw_id))
+    else:
+        uname = raw_id.lstrip("@")
+        res = await db.execute(
+            select(UserDB).where(UserDB.username == uname, UserDB.provider != "guest")
+        )
+    user = res.scalar_one_or_none()
+
+    if user and not user.password_hash:
+        raise HTTPException(
+            status_code=401,
+            detail="Akun ini terdaftar lewat Google. Masuk dengan Google atau atur password di Pengaturan.",
+        )
+    if not user or not verify_password(payload.password, user.password_hash):
+        raise HTTPException(status_code=401, detail="Email/username atau password salah.")
+
+    if payload.guest_id:
+        await claim_legacy_and_guest_data(db, user.id, payload.guest_id)
     token = await _create_persistent_session(db, user.id)
     await db.commit()
     return AuthResponse(token=token, user=_to_user_out(user))

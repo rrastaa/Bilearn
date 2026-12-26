@@ -254,16 +254,22 @@ export function AuthGateView({
 
             <div>
               <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
-                Email
+                {mode === "login" ? "Email atau Username" : "Email"}
               </label>
               <div className="relative">
-                <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                {mode === "login" ? (
+                  <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                ) : (
+                  <Mail className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
+                )}
                 <input
-                  type="email"
+                  type={mode === "login" ? "text" : "email"}
+                  name={mode === "login" ? "username" : "email"}
+                  autoComplete={mode === "login" ? "username" : "email"}
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder="kamu@email.com"
+                  placeholder={mode === "login" ? "kamu@email.com atau @username" : "kamu@email.com"}
                   className="w-full rounded-2xl border border-[#ECECF6] dark:border-[#2B2944] bg-[#F8F9FE] dark:bg-[#141326] pl-10 pr-4 py-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#6949FF]/60"
                 />
               </div>
