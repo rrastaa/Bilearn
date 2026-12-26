@@ -14,6 +14,7 @@ from app.core.config import (
     CUSTOM_OPENAI_BASE_URL,
     CUSTOM_OPENAI_MODEL,
     GEMINI_API_KEY,
+    GEMINI_BASE_URL,
     GROQ_API_KEY,
     OLLAMA_BASE_URL,
     OPENROUTER_API_KEY,
@@ -232,6 +233,15 @@ def _count_questions_in_stream(buffer: str, max_expected: int) -> int:
     return min(max_expected, cnt)
 
 
+def _build_gemini_client(api_key: str) -> genai.Client:
+    if GEMINI_BASE_URL:
+        return genai.Client(
+            api_key=api_key,
+            http_options=types.HttpOptions(base_url=GEMINI_BASE_URL.rstrip("/")),
+        )
+    return genai.Client(api_key=api_key)
+
+
 async def _stream_gemini_text(
     api_key: str,
     model: str,
@@ -244,7 +254,7 @@ async def _stream_gemini_text(
 
     def _worker() -> None:
         try:
-            client = genai.Client(api_key=api_key)
+            client = _build_gemini_client(api_key)
             for chunk in client.models.generate_content_stream(
                 model=model,
                 contents=prompt,
@@ -457,7 +467,7 @@ async def _call_llm_json_streamed(
 
 async def _call_gemini(api_key: str, model: str, system_instruction: str, prompt: str) -> str:
     def _sync_call() -> str:
-        client = genai.Client(api_key=api_key)
+        client = _build_gemini_client(api_key)
         resp = client.models.generate_content(
             model=model,
             contents=prompt,
