@@ -18,6 +18,7 @@ from app.services.ai_engine import (
     _process_raw_questions,
     _build_visual_instructions,
     _format_pdf_image_catalog,
+    _resolve_effective_language,
 )
 from app.services.answer_balancer import balance_answer_distribution
 
@@ -176,7 +177,8 @@ async def enrich_stage_metadata(
     settings: AppSettings,
 ) -> dict[str, Any]:
     """On-demand AI planning for a single lazy Journey stage when the user opens it."""
-    lang_rule = _build_language_rule(settings.output_language)
+    eff_lang = _resolve_effective_language(settings.output_language, source_chunk)
+    lang_rule = _build_language_rule(settings.output_language, source_chunk)
     system_prompt = (
         "Kamu adalah perancang kurikulum interaktif bergaya Duolingo. "
         "Analisis SELURUH isi bagian materi ini secara detail tanpa melewatkan konsep, "
@@ -212,7 +214,14 @@ Format JSON wajib:
         q_count = 5 if c_len < 2000 else 8 if c_len < 7000 else 12 if c_len < 16000 else 16
     return {
         "title": str(data.get("title") or fallback_title).strip(),
-        "summary": str(data.get("summary") or f"Mempelajari konsep utama pada Stage {stage_order}.").strip(),
+        "summary": str(
+            data.get("summary")
+            or (
+                f"Mastering the core concepts in Stage {stage_order}."
+                if eff_lang == "en"
+                else f"Mempelajari konsep utama pada Stage {stage_order}."
+            )
+        ).strip(),
         "key_points": kps,
         "question_count": q_count,
     }
@@ -235,7 +244,12 @@ async def plan_journey_stages(
     )
     n_regular = len(raw_chunks)
 
-    lang_rule = _build_language_rule(req.output_language or settings.output_language)
+    eff_lang = _resolve_effective_language(
+        req.output_language or settings.output_language, req.source_text
+    )
+    lang_rule = _build_language_rule(
+        req.output_language or settings.output_language, req.source_text
+    )
     system_prompt = (
         "Kamu adalah perancang kurikulum interaktif bergaya Duolingo. "
         "Analisis SELURUH isi setiap bagian materi secara detail tanpa melewatkan konsep, "
@@ -375,9 +389,17 @@ Format JSON wajib:
         stages_out.append(
             {
                 "stage_order": len(stages_out) + 1,
-                "title": "Boss Stage · Ujian Akhir Journey",
+                "title": (
+                    "Boss Stage · Final Journey Exam"
+                    if eff_lang == "en"
+                    else "Boss Stage · Ujian Akhir Journey"
+                ),
                 "stage_type": "boss",
-                "summary": "Evaluasi menyeluruh gabungan dari semua Stage sebelumnya untuk menguji penguasaan penuh materimu!",
+                "summary": (
+                    "Comprehensive review combining all previous Stages to test your full mastery!"
+                    if eff_lang == "en"
+                    else "Evaluasi menyeluruh gabungan dari semua Stage sebelumnya untuk menguji penguasaan penuh materimu!"
+                ),
                 "key_points": [s["title"] for s in stages_out],
                 "source_chunk": boss_snippets,
                 "question_count": min(30, max(10, avg_q + 5)),
@@ -386,7 +408,11 @@ Format JSON wajib:
         )
 
     return {
-        "title": (req.title or journey_title or "Perjalanan Belajarku").strip(),
+        "title": (
+            req.title
+            or journey_title
+            or ("My Learning Journey" if eff_lang == "en" else "Perjalanan Belajarku")
+        ).strip(),
         "summary": journey_summary,
         "stages": stages_out,
     }
@@ -434,7 +460,7 @@ async def generate_questions_for_stage(
         else ""
     )
 
-    lang_rule = _build_language_rule(settings.output_language)
+    lang_rule = _build_language_rule(settings.output_language, source_chunk)
     system_prompt = (
         "Kamu adalah pembuat soal kuis interaktif ahli. Gunakan LaTeX ($...$ atau $$...$$) untuk rumus. "
         f"{lang_rule} "

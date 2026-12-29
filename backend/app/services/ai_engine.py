@@ -534,27 +534,77 @@ def _format_pdf_image_catalog(pdf_images: list[ExtractedImage]) -> str:
     return "\n".join(lines)
 
 
-def _build_language_rule(output_language: Optional[str]) -> str:
+_EN_STOPWORDS = frozenset({
+    "the", "is", "are", "was", "were", "of", "and", "in", "to", "for", "with",
+    "that", "this", "from", "by", "on", "as", "at", "be", "have", "has",
+    "which", "can", "will", "an", "not", "or", "it", "they", "their", "these",
+    "those", "between", "such", "when", "where", "how", "what", "who",
+})
+_ID_STOPWORDS = frozenset({
+    "yang", "dan", "di", "ke", "dari", "untuk", "dengan", "adalah", "pada",
+    "ini", "itu", "oleh", "dalam", "sebagai", "atau", "tidak", "dapat", "akan",
+    "karena", "juga", "tersebut", "antara", "seperti", "ketika", "bagaimana",
+    "apa", "siapa", "yaitu", "merupakan", "terhadap", "jika", "bila", "agar",
+    "sehingga", "namun", "tetapi", "sudah", "belum", "lebih", "sangat",
+})
+
+
+def _detect_material_language(text: str) -> Optional[str]:
+    clean = (text or "").strip()
+    if len(clean) < 40:
+        return None
+    if len(clean) > 12000:
+        mid = len(clean) // 2
+        sample = clean[:4000] + "\n" + clean[mid - 2000 : mid + 2000] + "\n" + clean[-4000:]
+    else:
+        sample = clean
+    tokens = re.findall(r"[a-zA-Z]+", sample.lower())
+    if len(tokens) < 15:
+        return None
+    en_hits = sum(1 for tok in tokens if tok in _EN_STOPWORDS)
+    id_hits = sum(1 for tok in tokens if tok in _ID_STOPWORDS)
+    if en_hits >= 6 and en_hits > id_hits * 1.4:
+        return "en"
+    if id_hits >= 6 and id_hits > en_hits * 1.4:
+        return "id"
+    return None
+
+
+def _resolve_effective_language(output_language: Optional[str], source_text: str = "") -> str:
     lang = (output_language or "auto").strip().lower()
-    if lang == "en":
+    if lang in ("en", "id"):
+        return lang
+    detected = _detect_material_language(source_text)
+    return detected or "auto"
+
+
+def _build_language_rule(output_language: Optional[str], source_text: str = "") -> str:
+    effective = _resolve_effective_language(output_language, source_text)
+    explicit_auto = (output_language or "auto").strip().lower() == "auto"
+    if effective == "en":
+        reason = "The source material is in English. " if explicit_auto else ""
         return (
-            "OUTPUT LANGUAGE: Write ALL generated output (title, summary, topics, key_points, "
-            "questions, options, model_answer, accepted_answers, rubric_points, explanation, "
-            "visual_caption, and True/False options as [\"True\", \"False\"]) strictly in natural, "
-            "clear English, even if the source material is in another language."
+            f"CRITICAL OUTPUT LANGUAGE: {reason}"
+            "Write ALL generated fields (title, suggested_title, summary, topics, topic_title, "
+            "key_points, questions, options, model_answer, accepted_answers, rubric_points, "
+            "explanation, visual_caption, and True/False options as [\"True\", \"False\"]) "
+            "STRICTLY in natural, clear English. Do NOT translate any field into Indonesian."
         )
-    if lang == "id":
+    if effective == "id":
+        reason = "Materi sumber berbahasa Indonesia. " if explicit_auto else ""
         return (
-            "BAHASA OUTPUT: Tulis SELURUH hasil generate (judul, ringkasan, topik, key_points, "
-            "pertanyaan, opsi jawaban, model_answer, accepted_answers, rubric_points, pembahasan, "
-            "visual_caption, serta opsi Benar/Salah sebagai [\"Benar\", \"Salah\"]) dalam Bahasa "
-            "Indonesia yang baik dan jelas, meskipun materi sumber berbahasa lain."
+            f"BAHASA OUTPUT WAJIB: {reason}"
+            "Tulis SELURUH hasil generate (judul, suggested_title, ringkasan, topik, topic_title, "
+            "key_points, pertanyaan, opsi jawaban, model_answer, accepted_answers, rubric_points, "
+            "pembahasan, visual_caption, serta opsi Benar/Salah sebagai [\"Benar\", \"Salah\"]) "
+            "dalam Bahasa Indonesia yang baik dan jelas."
         )
     return (
-        "BAHASA OUTPUT: Ikuti bahasa utama materi sumber secara otomatis (misal jika materi "
-        "berbahasa Inggris, tulis seluruh soal, opsi, pembahasan, judul, dan ringkasan dalam "
-        "Bahasa Inggris termasuk opsi [\"True\", \"False\"]; jika materi berbahasa Indonesia atau "
-        "campuran, gunakan Bahasa Indonesia termasuk opsi [\"Benar\", \"Salah\"])."
+        "CRITICAL OUTPUT LANGUAGE: Strictly match the primary language of the source material "
+        "(if the source material is in English, write ALL fields including titles, topics, "
+        "questions, options [\"True\", \"False\"], and explanations in English — NEVER translate "
+        "into Indonesian; if the source material is in Indonesian, write ALL fields in Indonesian "
+        "with [\"Benar\", \"Salah\"])."
     )
 
 
@@ -616,9 +666,13 @@ def _split_text_for_100_percent(text: str, max_chars: int = 24000, overlap: int 
 async def plan_quiz_blueprint(req: BlueprintRequest, settings: AppSettings) -> QuizBlueprint:
     img_catalog = _format_pdf_image_catalog(req.pdf_images)
 
+    blueprint_lang_rule = _build_language_rule(
+        req.output_language or settings.output_language, req.source_text
+    )
     system_prompt = (
         "Kamu adalah perancang kurikulum dan pembuat kisi-kisi kuis ahli. "
         "Analisis SELURUH materi yang diberikan secara menyeluruh tanpa melewatkan satu pun sub-topik, definisi, rumus, atau contoh penting, "
+        f"{blueprint_lang_rule} "
         "dan kembalikan JSON murni tanpa teks tambahan."
     )
 
@@ -657,7 +711,9 @@ async def plan_quiz_blueprint(req: BlueprintRequest, settings: AppSettings) -> Q
             if detected_q_bank >= 5
             else ""
         )
-        lang_rule = _build_language_rule(req.output_language or settings.output_language)
+        lang_rule = _build_language_rule(
+            req.output_language or settings.output_language, sec_text or req.source_text
+        )
         user_prompt = f"""
 Analisis seluruh isi materi berikut ({source_label}) secara MENDETAIL dan pecah menjadi daftar LENGKAP semua sub-topik, konsep, rumus, definisi, teorema, dan contoh penting sehingga BENAR-BENAR 100% isi materi terlatih tanpa ada bagian yang terlewat.
 
@@ -1104,7 +1160,9 @@ async def stream_generate_quiz(
             f"Aturan masing-masing tipe:\n{details}"
         )
 
-    lang_rule = _build_language_rule(req.output_language or settings.output_language)
+    lang_rule = _build_language_rule(
+        req.output_language or settings.output_language, req.source_text
+    )
     system_prompt = (
         "Kamu adalah pembuat soal kuis interaktif ahli (gaya Kahoot edukatif). "
         "Gunakan format LaTeX ($...$ atau $$...$$) untuk rumus matematika/sains jika relevan. "
@@ -1355,7 +1413,10 @@ async def grade_essay_answer(
             graded_by="ai",
         )
 
-    out_lang = (req.output_language or settings.output_language or "auto").strip().lower()
+    out_lang = _resolve_effective_language(
+        req.output_language or settings.output_language,
+        f"{req.question}\n{user_ans}",
+    )
     if out_lang == "en":
         feedback_lang_rule = (
             "`feedback` must be 2-3 concise sentences in English: appreciate what is correct "
