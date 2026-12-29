@@ -28,6 +28,7 @@ import { QuizCoverIcon } from "./QuizCoverIcon";
 import { QuizQuestionEditor } from "./QuizQuestionEditor";
 import { ExplanationImages, hasQuestionVisual, QuestionVisual } from "./QuestionVisual";
 import { getQuiz, startJourneyStage } from "@/lib/api";
+import { useI18n } from "@/lib/i18n";
 import {
   estimateStageRemaining,
   formatEtaClock,
@@ -220,6 +221,7 @@ export function JourneyMapView({
   onLaunchStage,
   onCancelStageLaunch,
 }: JourneyMapViewProps) {
+  const { lang, t } = useI18n();
   const [armedStageId, setArmedStageId] = useState<string | null>(null);
   const [infoModalStage, setInfoModalStage] = useState<JourneyStage | null>(null);
   const [studySheetStage, setStudySheetStage] = useState<JourneyStage | null>(null);
@@ -598,12 +600,12 @@ export function JourneyMapView({
                       Map {safeMapIndex + 2}/{totalMaps} · Stage {nextStart}–{nextEnd}
                     </div>
                     <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                      Masih ada {remaining} stage berikutnya
+                      {t(`Masih ada ${remaining} stage berikutnya`, `${remaining} more stage(s) ahead`)}
                     </div>
                   </div>
                 </div>
                 <span className="text-[11px] font-extrabold text-[#6949FF] dark:text-[#C4B5FF] shrink-0">
-                  Lanjut ↑
+                  {t("Lanjut ↑", "Next ↑")}
                 </span>
               </button>
             </div>
@@ -905,7 +907,7 @@ export function JourneyMapView({
                       } inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#6949FF] hover:bg-[#7A5BFF] text-white text-[11px] font-extrabold shadow-[0_3px_0_#4828D1] whitespace-nowrap active:translate-y-0.5 cursor-pointer`}
                   >
                     <Info className="w-3.5 h-3.5" />
-                    <span>Info Materi</span>
+                    <span>{t("Info Materi", "Topic Info")}</span>
                   </button>
 
                   <button
@@ -935,7 +937,11 @@ export function JourneyMapView({
                     disabled={activeGenStageId !== null}
                     onClick={() => handleNodeClick(stage)}
                     className="journey-puck-wrap relative w-[84px] h-[82px] cursor-pointer focus:outline-none"
-                    title={isArmed ? `Klik lagi untuk mulai Stage ${stage.stage_order}` : stage.title}
+                    title={
+                      isArmed
+                        ? t(`Klik lagi untuk mulai Stage ${stage.stage_order}`, `Tap again to start Stage ${stage.stage_order}`)
+                        : stage.title
+                    }
                   >
                     {/* Stationary 3D Base (never moves) */}
                     <span
@@ -994,7 +1000,7 @@ export function JourneyMapView({
                           <span className="text-[#6949FF] dark:text-[#C4B5FF]">
                             {eta.remainingSec > 0
                               ? formatEtaRemaining(eta.remainingSec)
-                              : "Hampir selesai..."}
+                              : t("Hampir selesai...", "Almost done...")}
                           </span>
                         </div>
                         {effectiveAttemptInfo && (
@@ -1008,7 +1014,7 @@ export function JourneyMapView({
                           className="inline-flex items-center gap-1 px-3 py-1 rounded-lg bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-extrabold cursor-pointer transition"
                         >
                           <StopCircle className="w-3 h-3" />
-                          <span>Batalkan</span>
+                          <span>{t("Batalkan", "Cancel")}</span>
                         </button>
                       </div>
                     );
@@ -1019,7 +1025,9 @@ export function JourneyMapView({
                           : "bg-white/90 dark:bg-[#1B1A2E]/90 text-slate-700 dark:text-slate-200 border border-[#ECECF6] dark:border-[#2B2944]"
                         }`}
                     >
-                      {isArmed ? "Ketuk lagi untuk Mulai!" : `${stage.stage_order}. ${stage.title}`}
+                      {isArmed
+                        ? t("Ketuk lagi untuk Mulai!", "Tap again to Start!")
+                        : `${stage.stage_order}. ${stage.title}`}
                     </span>
                   )}
                 </div>
@@ -1051,12 +1059,12 @@ export function JourneyMapView({
                       Map {safeMapIndex}/{totalMaps} · Stage {prevStart}–{prevEnd}
                     </div>
                     <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                      Kembali ke map sebelumnya
+                      {t("Kembali ke map sebelumnya", "Back to previous map")}
                     </div>
                   </div>
                 </div>
                 <span className="text-[11px] font-extrabold text-emerald-600 dark:text-emerald-300 shrink-0">
-                  Turun ↓
+                  {t("Turun ↓", "Down ↓")}
                 </span>
               </button>
             </div>
@@ -1072,7 +1080,7 @@ export function JourneyMapView({
           infoModalStage
             ? infoModalStage.stage_type === "boss"
               ? `Boss Stage · Stage ${infoModalStage.stage_order}`
-              : `Stage ${infoModalStage.stage_order} · ~${infoModalStage.question_count} Soal`
+              : `Stage ${infoModalStage.stage_order} · ~${infoModalStage.question_count} ${t("Soal", "Questions")}`
             : undefined
         }
         title={infoModalStage?.title}
@@ -1081,7 +1089,7 @@ export function JourneyMapView({
           <div className="space-y-4">
             <div className="rounded-2xl bg-[#F8F9FE] dark:bg-[#141326] border border-[#ECECF6] dark:border-[#2B2944] p-4 space-y-2.5">
               <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#6949FF] dark:text-[#9D85FF]">
-                Inti Materi Stage Ini
+                {t("Inti Materi Stage Ini", "Core Topics in This Stage")}
               </div>
               <p className="text-sm text-slate-700 dark:text-slate-200 leading-relaxed">
                 {infoModalStage.summary}
@@ -1115,7 +1123,7 @@ export function JourneyMapView({
               className="btn-pill-primary w-full h-11 inline-flex items-center justify-center gap-2 text-sm font-extrabold cursor-pointer"
             >
               <Sparkles className="w-4 h-4" />
-              <span>Mulai Stage {infoModalStage.stage_order}</span>
+              <span>{t(`Mulai Stage ${infoModalStage.stage_order}`, `Start Stage ${infoModalStage.stage_order}`)}</span>
             </button>
           </div>
         )}
@@ -1152,7 +1160,7 @@ export function JourneyMapView({
         {loadingStudySheet ? (
           <div className="py-12 flex flex-col items-center justify-center gap-2 text-slate-500 text-sm">
             <Loader2 className="w-6 h-6 animate-spin text-[#6949FF]" />
-            <span>Memuat Study Sheet...</span>
+            <span>{t("Memuat Study Sheet...", "Loading Study Sheet...")}</span>
           </div>
         ) : studySheetQuiz ? (
           <div className="space-y-4">
@@ -1170,11 +1178,11 @@ export function JourneyMapView({
                     </div>
                     <div className="min-w-0">
                       <div className="text-xs font-extrabold text-slate-900 dark:text-white">
-                        Hasil Stage {studySheetStage.stage_order}
+                        {t(`Hasil Stage ${studySheetStage.stage_order}`, `Stage ${studySheetStage.stage_order} Results`)}
                       </div>
                       {!stageStatsOpen && (
                         <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 truncate">
-                          Skor Tertinggi: {studySheetStage.best_score.toLocaleString("id-ID")} · {studySheetStage.stars}/3 Bintang
+                          {t("Skor Tertinggi:", "Best Score:")} {studySheetStage.best_score.toLocaleString(lang === "en" ? "en-US" : "id-ID")} · {studySheetStage.stars}/3 {t("Bintang", "Stars")}
                         </div>
                       )}
                     </div>
@@ -1190,18 +1198,18 @@ export function JourneyMapView({
                   <div className="px-4 pb-3.5 pt-1 border-t border-[#ECECF6] dark:border-[#2B2944] grid grid-cols-3 gap-2">
                     <div className="rounded-xl bg-white dark:bg-[#1B1A2E] p-2.5 text-center border border-[#ECECF6] dark:border-[#2B2944]">
                       <div className="text-[10px] font-bold text-slate-400 uppercase">
-                        Skor Tertinggi
+                        {t("Skor Tertinggi", "Best Score")}
                       </div>
                       <div className="text-sm font-black text-slate-900 dark:text-white mt-0.5">
                         {Math.max(
                           studySheetStage.best_score,
                           studySheetQuiz.best_score || 0
-                        ).toLocaleString("id-ID")}
+                        ).toLocaleString(lang === "en" ? "en-US" : "id-ID")}
                       </div>
                     </div>
                     <div className="rounded-xl bg-white dark:bg-[#1B1A2E] p-2.5 text-center border border-[#ECECF6] dark:border-[#2B2944]">
                       <div className="text-[10px] font-bold text-slate-400 uppercase">
-                        Akurasi
+                        {t("Akurasi", "Accuracy")}
                       </div>
                       <div className="text-sm font-black text-emerald-600 dark:text-emerald-400 mt-0.5">
                         {studySheetQuiz.best_accuracy}%
@@ -1209,7 +1217,7 @@ export function JourneyMapView({
                     </div>
                     <div className="rounded-xl bg-white dark:bg-[#1B1A2E] p-2.5 text-center border border-[#ECECF6] dark:border-[#2B2944]">
                       <div className="text-[10px] font-bold text-slate-400 uppercase">
-                        Bintang
+                        {t("Bintang", "Stars")}
                       </div>
                       <div className="flex items-center justify-center gap-0.5 mt-1">
                         {[1, 2, 3].map((n) => (
@@ -1234,15 +1242,15 @@ export function JourneyMapView({
                 className="rounded-2xl border border-[#ECECF6] dark:border-[#2B2944] bg-[#F8F9FE] dark:bg-[#141326] p-4 space-y-3"
               >
                 <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
-                  <span className="font-extrabold">Soal {idx + 1}</span>
+                  <span className="font-extrabold">{t("Soal", "Question")} {idx + 1}</span>
                   <span className="px-2 py-0.5 rounded-full bg-white dark:bg-[#1B1A2E] text-[11px] font-bold">
                     {q.question_type === "true_false"
-                      ? "Benar / Salah"
+                      ? t("Benar / Salah", "True / False")
                       : q.question_type === "short_answer"
-                        ? "Isian Singkat"
+                        ? t("Isian Singkat", "Short Answer")
                         : q.question_type === "essay"
                           ? "Essay"
-                          : "Pilihan Ganda"}
+                          : t("Pilihan Ganda", "Multiple Choice")}
                   </span>
                 </div>
 
@@ -1283,13 +1291,13 @@ export function JourneyMapView({
                   </div>
                 ) : (
                   <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/30 p-3 text-xs text-emerald-800 dark:text-emerald-200">
-                    <strong>Kunci / Jawaban Ideal: </strong>
+                    <strong>{t("Kunci / Jawaban Ideal: ", "Answer Key / Model Answer: ")}</strong>
                     <MathText text={q.model_answer || q.accepted_answers?.[0] || "-"} />
                   </div>
                 )}
 
                 <div className="text-xs text-slate-600 dark:text-slate-300 pt-2 border-t border-[#ECECF6] dark:border-[#2B2944]">
-                  <strong className="text-slate-900 dark:text-white">Pembahasan: </strong>
+                  <strong className="text-slate-900 dark:text-white">{t("Pembahasan: ", "Explanation: ")}</strong>
                   <MathText text={q.explanation} />
                   <ExplanationImages images={q.explanation_images} />
                 </div>
@@ -1321,10 +1329,13 @@ export function JourneyMapView({
             </div>
             <div className="space-y-1">
               <h3 className="text-base font-black text-slate-900 dark:text-white">
-                Stage {editWarnStage.stage_order} Belum Selesai
+                {t(`Stage ${editWarnStage.stage_order} Belum Selesai`, `Stage ${editWarnStage.stage_order} Not Completed`)}
               </h3>
               <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                Sebaiknya selesaikan Stage ini dulu agar tidak membocorkan kunci jawaban. Yakin ingin tetap mengedit soalnya sekarang?
+                {t(
+                  "Sebaiknya selesaikan Stage ini dulu agar tidak membocorkan kunci jawaban. Yakin ingin tetap mengedit soalnya sekarang?",
+                  "It's recommended to complete this Stage first so you don't spoil the answer keys. Edit questions anyway?"
+                )}
               </p>
             </div>
             <div className="grid grid-cols-2 gap-2.5 pt-1">
@@ -1333,14 +1344,14 @@ export function JourneyMapView({
                 onClick={() => setEditWarnStage(null)}
                 className="h-10 rounded-xl border border-[#ECECF6] dark:border-[#2B2944] bg-[#F8F9FE] dark:bg-[#141326] text-xs font-extrabold text-slate-700 dark:text-slate-200 cursor-pointer"
               >
-                Batal
+                {t("Batal", "Cancel")}
               </button>
               <button
                 type="button"
                 onClick={() => openEditStage(editWarnStage)}
                 className="h-10 rounded-xl bg-amber-500 hover:bg-amber-400 text-slate-950 text-xs font-extrabold shadow-[0_3px_0_#B45309] active:translate-y-0.5 cursor-pointer"
               >
-                Tetap Edit
+                {t("Tetap Edit", "Edit Anyway")}
               </button>
             </div>
           </div>
@@ -1351,14 +1362,14 @@ export function JourneyMapView({
       <BottomSheet
         open={Boolean(editStage)}
         onClose={() => setEditStage(null)}
-        subtitle={editStage ? `Stage ${editStage.stage_order} · Edit Soal` : undefined}
-        title={editStage?.title || "Edit Soal Stage"}
+        subtitle={editStage ? `Stage ${editStage.stage_order} · ${t("Edit Soal", "Edit Questions")}` : undefined}
+        title={editStage?.title || t("Edit Soal Stage", "Edit Stage Questions")}
         maxWidthClass="max-w-2xl"
       >
         {loadingEditStage ? (
           <div className="py-12 flex flex-col items-center justify-center gap-3 text-slate-500 dark:text-slate-400">
             <Loader2 className="w-7 h-7 animate-spin text-[#6949FF]" />
-            <span className="text-xs font-bold">Memuat soal Stage...</span>
+            <span className="text-xs font-bold">{t("Memuat soal Stage...", "Loading Stage questions...")}</span>
           </div>
         ) : editStageQuiz ? (
           <QuizQuestionEditor
@@ -1370,7 +1381,7 @@ export function JourneyMapView({
                 setStudySheetQuiz(updated);
               }
               setEditStage(null);
-              showToast("Perubahan soal Stage berhasil disimpan!");
+              showToast(t("Perubahan soal Stage berhasil disimpan!", "Stage question changes saved!"));
             }}
             onCancel={() => setEditStage(null)}
           />
@@ -1392,13 +1403,13 @@ export function JourneyMapView({
             </div>
             <div className="space-y-1">
               <h3 className="text-base font-black text-slate-900 dark:text-white">
-                Stage Sebelumnya Belum Selesai
+                {t("Stage Sebelumnya Belum Selesai", "Previous Stage Not Completed")}
               </h3>
               <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                Kamu belum menyelesaikan{" "}
-                <strong>Stage {firstUnfinished?.stage_order ?? 1}</strong>. Yakin ingin
-                langsung lompat ke{" "}
-                <strong>Stage {skipConfirmStage.stage_order}</strong>?
+                {t(
+                  `Kamu belum menyelesaikan Stage ${firstUnfinished?.stage_order ?? 1}. Yakin ingin langsung lompat ke Stage ${skipConfirmStage.stage_order}?`,
+                  `You haven't completed Stage ${firstUnfinished?.stage_order ?? 1} yet. Jump straight to Stage ${skipConfirmStage.stage_order}?`
+                )}
               </p>
             </div>
             <div className="grid grid-cols-2 gap-2.5 pt-1">
@@ -1407,14 +1418,14 @@ export function JourneyMapView({
                 onClick={() => setSkipConfirmStage(null)}
                 className="btn-pill-soft h-10 text-xs font-extrabold cursor-pointer"
               >
-                Batal
+                {t("Batal", "Cancel")}
               </button>
               <button
                 type="button"
                 onClick={() => launchStage(skipConfirmStage)}
                 className="btn-pill-amber h-10 text-xs font-extrabold cursor-pointer"
               >
-                Tetap Lompat
+                {t("Tetap Lompat", "Jump Anyway")}
               </button>
             </div>
           </div>
@@ -1437,7 +1448,10 @@ export function JourneyMapView({
               </div>
               <div className="space-y-1 min-w-0">
                 <h3 className="text-sm font-black text-slate-900 dark:text-white">
-                  Gagal Menyiapkan Soal Stage {stageErrorModal.stage.stage_order}
+                  {t(
+                    `Gagal Menyiapkan Soal Stage ${stageErrorModal.stage.stage_order}`,
+                    `Failed to Prepare Stage ${stageErrorModal.stage.stage_order}`
+                  )}
                 </h3>
                 <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed break-words">
                   {stageErrorModal.message}
@@ -1450,14 +1464,14 @@ export function JourneyMapView({
                 onClick={() => setStageErrorModal(null)}
                 className="h-10 rounded-xl border border-[#ECECF6] dark:border-[#2B2944] bg-[#F8F9FE] dark:bg-[#141326] text-xs font-extrabold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-[#23213D] transition cursor-pointer"
               >
-                Tutup
+                {t("Tutup", "Close")}
               </button>
               <button
                 type="button"
                 onClick={() => launchStage(stageErrorModal.stage)}
                 className="h-10 rounded-xl bg-[#6949FF] hover:bg-[#7A5BFF] text-white text-xs font-extrabold shadow-[0_3px_0_#4828D1] active:translate-y-0.5 transition cursor-pointer"
               >
-                Coba Lagi
+                {t("Coba Lagi", "Try Again")}
               </button>
             </div>
           </div>

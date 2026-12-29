@@ -9,6 +9,8 @@ QuestionTypeMode = str
 VisualMode = Literal["auto", "charts_svg", "pdf_only", "none"]
 VisualKind = Literal["matplotlib", "svg", "pdf_image"]
 AIProvider = Literal["gemini", "groq", "openrouter", "ollama", "custom"]
+UILanguage = Literal["id", "en"]
+OutputLanguage = Literal["auto", "id", "en"]
 
 
 class ExtractedImage(BaseModel):
@@ -127,6 +129,7 @@ class BlueprintRequest(BaseModel):
     visual_mode: VisualMode = "auto"
     custom_instructions: str = ""
     pdf_images: list[ExtractedImage] = Field(default_factory=list)
+    output_language: Optional[OutputLanguage] = None
 
 
 class GenerateQuizRequest(BaseModel):
@@ -144,6 +147,7 @@ class GenerateQuizRequest(BaseModel):
     blueprint: Optional[QuizBlueprint] = None
     existing_questions: list[QuizQuestion] = Field(default_factory=list)
     start_batch: int = 1
+    output_language: Optional[OutputLanguage] = None
 
 
 class AttemptAnswer(BaseModel):
@@ -164,6 +168,7 @@ class GradeEssayRequest(BaseModel):
     model_answer: str = ""
     rubric_points: list[str] = Field(default_factory=list)
     source_excerpt: Optional[str] = None
+    output_language: Optional[OutputLanguage] = None
 
 
 class GradeEssayResponse(BaseModel):
@@ -211,6 +216,8 @@ class AppSettings(BaseModel):
     custom_api_key: str = ""
     custom_base_url: str = ""
     ollama_base_url: str = "http://localhost:11434"
+    ui_language: UILanguage = "id"
+    output_language: OutputLanguage = "auto"
 
 
 class JourneyStage(BaseModel):
@@ -275,6 +282,7 @@ class CreateJourneyRequest(BaseModel):
     stage_count: int = 0
     custom_instructions: str = ""
     pdf_images: list[ExtractedImage] = Field(default_factory=list)
+    output_language: Optional[OutputLanguage] = None
 
 
 class CompleteStageRequest(BaseModel):

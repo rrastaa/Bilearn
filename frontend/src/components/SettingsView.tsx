@@ -9,6 +9,7 @@ import {
   ChevronUp,
   Cpu,
   Gamepad2,
+  Languages,
   Lock,
   LogOut,
   Mail,
@@ -23,24 +24,27 @@ import {
   UserPlus,
 } from "lucide-react";
 import { getProviders, updateProfile, updateSettings } from "@/lib/api";
+import { useI18n } from "@/lib/i18n";
 import { TimerSelector } from "./TimerSelector";
 import type {
   AIProvider,
   AppSettings,
   AuthUser,
   Difficulty,
+  OutputLanguage,
   ProvidersResponse,
   QuestionTypeItem,
   SourceMode,
   TimerMode,
+  UILanguage,
   VisualMode,
 } from "@/lib/types";
 
-const TYPE_OPTIONS: { id: QuestionTypeItem; label: string }[] = [
-  { id: "mcq", label: "Pilihan Ganda" },
-  { id: "true_false", label: "Benar / Salah" },
-  { id: "short_answer", label: "Isian Singkat" },
-  { id: "essay", label: "Essay" },
+const TYPE_OPTIONS: { id: QuestionTypeItem; labelId: string; labelEn: string }[] = [
+  { id: "mcq", labelId: "Pilihan Ganda", labelEn: "Multiple Choice" },
+  { id: "true_false", labelId: "Benar / Salah", labelEn: "True / False" },
+  { id: "short_answer", labelId: "Isian Singkat", labelEn: "Short Answer" },
+  { id: "essay", labelId: "Essay", labelEn: "Essay" },
 ];
 
 type SectionKey = "profile" | "gameplay" | "generation" | "ai";
@@ -104,6 +108,7 @@ export function SettingsView({
   onRegisterAccount,
   onBack,
 }: SettingsViewProps) {
+  const { lang, setLang, t } = useI18n();
   const [form, setForm] = useState<AppSettings>(settings);
   const [usernameInput, setUsernameInput] = useState(user?.username || "");
   const [emailInput, setEmailInput] = useState(user?.email || "");
@@ -153,6 +158,8 @@ export function SettingsView({
         custom_api_key: s.custom_api_key || "",
         custom_base_url: s.custom_base_url || "",
         ollama_base_url: s.ollama_base_url || "",
+        ui_language: s.ui_language || "id",
+        output_language: s.output_language || "auto",
       });
     const profileChanged =
       (user && usernameInput.trim().replace(/^@/, "").toLowerCase() !== (user.username || "")) ||
@@ -163,6 +170,7 @@ export function SettingsView({
 
   const handleDiscard = () => {
     setForm(settings);
+    setLang((settings.ui_language as UILanguage) || "id");
     setUsernameInput(user?.username || "");
     setEmailInput(user?.email || "");
     setCurrentPassword("");
@@ -213,7 +221,7 @@ export function SettingsView({
       if (savedTimerRef.current) clearTimeout(savedTimerRef.current);
       savedTimerRef.current = setTimeout(() => setSavedNotice(false), 3000);
     } catch (err) {
-      setProfileError(err instanceof Error ? err.message : "Gagal menyimpan perubahan.");
+      setProfileError(err instanceof Error ? err.message : t("Gagal menyimpan perubahan.", "Failed to save changes."));
     } finally {
       setSaving(false);
     }
@@ -237,14 +245,17 @@ export function SettingsView({
             className="inline-flex items-center gap-1.5 text-xs font-extrabold text-slate-500 hover:text-[#6949FF] transition cursor-pointer mb-2"
           >
             <ArrowLeft className="w-3.5 h-3.5" />
-            <span>Kembali ke Akun</span>
+            <span>{t("Kembali ke Akun", "Back to Account")}</span>
           </button>
         )}
         <h1 className="text-2xl sm:text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2">
-          <span>Pengaturan</span>
+          <span>{t("Pengaturan", "Settings")}</span>
         </h1>
         <p className="text-sm sm:text-sm text-slate-500 dark:text-slate-400 mt-0.5">
-          Pilih kategori di bawah untuk menyesuaikan profil, gameplay, atau koneksi AI.
+          {t(
+            "Pilih kategori di bawah untuk menyesuaikan profil, bahasa, gameplay, atau koneksi AI.",
+            "Choose a category below to customize your profile, language, gameplay, or AI connection."
+          )}
         </p>
       </div>
 
@@ -261,12 +272,16 @@ export function SettingsView({
             </div>
             <div className="min-w-0">
               <div className="font-extrabold text-slate-900 dark:text-white">
-                Profil &amp; Tampilan
+                {t("Profil, Bahasa & Tampilan", "Profile, Language & Appearance")}
               </div>
               <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
                 {form.display_name ? `${form.display_name} · ` : ""}
-                Target {form.daily_goal_questions ?? 10} soal/hari ·{" "}
-                {darkMode ? "Mode Gelap" : "Mode Terang"}
+                {t(
+                  `Target ${form.daily_goal_questions ?? 10} soal/hari`,
+                  `Goal ${form.daily_goal_questions ?? 10} questions/day`
+                )}{" "}
+                · {darkMode ? t("Mode Gelap", "Dark Mode") : t("Mode Terang", "Light Mode")} ·{" "}
+                {(form.ui_language || lang) === "en" ? "English" : "Indonesia"}
               </div>
             </div>
           </div>
@@ -289,7 +304,7 @@ export function SettingsView({
             {/* Theme Picker */}
             <div className="pt-3">
               <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-2">
-                Tema Aplikasi
+                {t("Tema Aplikasi", "App Theme")}
               </label>
               <div className="grid grid-cols-2 gap-3">
                 <button
@@ -305,8 +320,10 @@ export function SettingsView({
                     <Moon className="w-6 h-6" />
                   </div>
                   <div className="text-left">
-                    <div className="text-sm font-extrabold">Gelap</div>
-                    <div className="text-[11px] opacity-75">Nyaman di malam hari</div>
+                    <div className="text-sm font-extrabold">{t("Gelap", "Dark")}</div>
+                    <div className="text-[11px] opacity-75">
+                      {t("Nyaman di malam hari", "Comfortable at night")}
+                    </div>
                   </div>
                 </button>
 
@@ -323,17 +340,53 @@ export function SettingsView({
                     <Sun className="w-6 h-6" />
                   </div>
                   <div className="text-left">
-                    <div className="text-sm font-extrabold">Terang</div>
-                    <div className="text-[11px] opacity-75">Cerah &amp; bersih</div>
+                    <div className="text-sm font-extrabold">{t("Terang", "Light")}</div>
+                    <div className="text-[11px] opacity-75">
+                      {t("Cerah & bersih", "Bright & crisp")}
+                    </div>
                   </div>
                 </button>
+              </div>
+            </div>
+
+            {/* UI Language Picker */}
+            <div>
+              <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-2 flex items-center gap-1.5">
+                <Languages className="w-3.5 h-3.5 text-[#6949FF]" />
+                <span>{t("Bahasa Tampilan", "Display Language")}</span>
+              </label>
+              <div className="grid grid-cols-2 gap-3">
+                {([
+                  { id: "id", label: "Indonesia", sub: "Bahasa Indonesia" },
+                  { id: "en", label: "English", sub: "English (US/UK)" },
+                ] as const).map((opt) => {
+                  const active = (form.ui_language || lang) === opt.id;
+                  return (
+                    <button
+                      key={opt.id}
+                      type="button"
+                      onClick={() => {
+                        setLang(opt.id);
+                        setForm({ ...form, ui_language: opt.id });
+                      }}
+                      className={`p-3 rounded-2xl border-2 text-left transition cursor-pointer ${
+                        active
+                          ? "border-[#6949FF] bg-[#6949FF]/10 text-slate-900 dark:text-white"
+                          : "border-[#ECECF6] dark:border-[#2B2944] text-slate-500 dark:text-slate-400"
+                      }`}
+                    >
+                      <div className="text-sm font-extrabold">{opt.label}</div>
+                      <div className="text-[11px] opacity-75">{opt.sub}</div>
+                    </button>
+                  );
+                })}
               </div>
             </div>
 
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">
-                  Nama Panggilan
+                  {t("Nama Panggilan", "Display Name")}
                 </label>
                 <input
                   type="text"
@@ -341,13 +394,13 @@ export function SettingsView({
                   autoComplete="off"
                   value={form.display_name || ""}
                   onChange={(e) => setForm({ ...form, display_name: e.target.value })}
-                  placeholder="Contoh: Fajar, Dina..."
+                  placeholder={t("Contoh: Fajar, Dina...", "e.g., Alex, Sam...")}
                   className="w-full rounded-2xl border border-[#ECECF6] dark:border-[#2B2944] bg-[#F8F9FE] dark:bg-[#141326] px-3.5 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#6949FF]/60"
                 />
               </div>
               <div>
                 <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">
-                  Target Soal per Hari
+                  {t("Target Soal per Hari", "Daily Question Goal")}
                 </label>
                 <input
                   type="number"
@@ -373,7 +426,7 @@ export function SettingsView({
             {(user&&!user?.is_guest) && (
               <div>
                 <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">
-                  Username Unik
+                  {t("Username Unik", "Unique Username")}
                 </label>
                 <div className="relative">
                   <span className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-sm font-bold text-slate-400">
@@ -394,7 +447,10 @@ export function SettingsView({
                   />
                 </div>
                 <p className="mt-1 text-[10px] text-slate-500 dark:text-slate-400">
-                  Huruf kecil, angka, atau underscore (3–32 karakter). Dipakai teman untuk mencarimu.
+                  {t(
+                    "Huruf kecil, angka, atau underscore (3–32 karakter). Dipakai teman untuk mencarimu.",
+                    "Lowercase letters, numbers, or underscore (3–32 chars). Used by friends to find you."
+                  )}
                 </p>
               </div>
             )}
@@ -404,7 +460,7 @@ export function SettingsView({
                 <div>
                   <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1 flex items-center gap-1">
                     <Mail className="w-3.5 h-3.5 text-[#6949FF]" />
-                    <span>Email Akun</span>
+                    <span>{t("Email Akun", "Account Email")}</span>
                   </label>
                   <input
                     type="email"
@@ -417,14 +473,14 @@ export function SettingsView({
                 <div className="space-y-2">
                   <div className="text-xs font-bold text-slate-600 dark:text-slate-300 flex items-center gap-1.5">
                     <Lock className="w-3.5 h-3.5 text-[#6949FF]" />
-                    <span>Ubah Password (Opsional)</span>
+                    <span>{t("Ubah Password (Opsional)", "Change Password (Optional)")}</span>
                   </div>
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                     <input
                       type="password"
                       value={currentPassword}
                       onChange={(e) => setCurrentPassword(e.target.value)}
-                      placeholder="Password saat ini"
+                      placeholder={t("Password saat ini", "Current password")}
                       className="w-full rounded-2xl border border-[#ECECF6] dark:border-[#2B2944] bg-[#F8F9FE] dark:bg-[#141326] px-3.5 py-2 text-xs font-semibold"
                     />
                     <input
@@ -432,7 +488,7 @@ export function SettingsView({
                       minLength={6}
                       value={newPassword}
                       onChange={(e) => setNewPassword(e.target.value)}
-                      placeholder="Password baru (min. 6 karakter)"
+                      placeholder={t("Password baru (min. 6 karakter)", "New password (min. 6 chars)")}
                       className="w-full rounded-2xl border border-[#ECECF6] dark:border-[#2B2944] bg-[#F8F9FE] dark:bg-[#141326] px-3.5 py-2 text-xs font-semibold"
                     />
                   </div>
@@ -463,14 +519,16 @@ export function SettingsView({
             </div>
             <div className="min-w-0">
               <div className="font-extrabold text-slate-900 dark:text-white">
-                Pengalaman Bermain
+                {t("Pengalaman Bermain", "Gameplay Experience")}
               </div>
               <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
                 Timer{" "}
                 {form.timer_seconds === 0
-                  ? "Tanpa Timer"
-                  : `${form.timer_seconds}d (${form.timer_mode === "total" ? "Total" : "Per Soal"})`}{" "}
-                · SFX {form.sfx_enabled ? "Aktif" : "Mati"}
+                  ? t("Tanpa Timer", "No Timer")
+                  : `${form.timer_seconds}${t("d", "s")} (${
+                      form.timer_mode === "total" ? "Total" : t("Per Soal", "Per Question")
+                    })`}{" "}
+                · SFX {form.sfx_enabled ? t("Aktif", "On") : t("Mati", "Off")}
               </div>
             </div>
           </div>
@@ -492,7 +550,7 @@ export function SettingsView({
           <div className="px-5 pb-5 pt-3 border-t border-[#ECECF6] dark:border-[#2B2944] space-y-3">
             <div>
               <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1.5">
-                Timer Default
+                {t("Timer Default", "Default Timer")}
               </label>
               <TimerSelector
                 timerSeconds={form.timer_seconds}
@@ -505,20 +563,29 @@ export function SettingsView({
 
             <div className="divide-y divide-[#ECECF6] dark:divide-[#2B2944]">
               <ToggleRow
-                label="Skor Berbasis Kecepatan"
-                description="Bonus poin lebih besar jika menjawab lebih cepat"
+                label={t("Skor Berbasis Kecepatan", "Speed-Based Scoring")}
+                description={t(
+                  "Bonus poin lebih besar jika menjawab lebih cepat",
+                  "Higher bonus points for faster answers"
+                )}
                 checked={form.speed_scoring}
                 onChange={(v) => setForm({ ...form, speed_scoring: v })}
               />
               <ToggleRow
-                label="Efek Suara (SFX)"
-                description="Suara ringan saat menjawab benar, salah, atau selesai"
+                label={t("Efek Suara (SFX)", "Sound Effects (SFX)")}
+                description={t(
+                  "Suara ringan saat menjawab benar, salah, atau selesai",
+                  "Subtle audio cues on right, wrong, or finished answers"
+                )}
                 checked={form.sfx_enabled}
                 onChange={(v) => setForm({ ...form, sfx_enabled: v })}
               />
               <ToggleRow
-                label="Pembahasan Instan"
-                description="Langsung tampilkan penjelasan singkat setelah memilih jawaban"
+                label={t("Pembahasan Instan", "Instant Explanation")}
+                description={t(
+                  "Langsung tampilkan penjelasan singkat setelah memilih jawaban",
+                  "Immediately show a short explanation after selecting an answer"
+                )}
                 checked={form.instant_explanation}
                 onChange={(v) => setForm({ ...form, instant_explanation: v })}
               />
@@ -541,11 +608,16 @@ export function SettingsView({
             </div>
             <div className="min-w-0">
               <div className="font-extrabold text-slate-900 dark:text-white">
-                Default Pembuatan Kuis
+                {t("Default Pembuatan Kuis", "Quiz Generation Defaults")}
               </div>
               <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                {form.question_count} soal · {form.source_mode === "strict" ? "Strict" : "Enriched"} ·
-                Visual {form.visual_mode}
+                {form.question_count} {t("soal", "questions")} ·{" "}
+                {form.source_mode === "strict" ? "Strict" : "Enriched"} ·{" "}
+                {(form.output_language || "auto") === "auto"
+                  ? t("Bahasa Materi", "Material Language")
+                  : (form.output_language || "auto") === "en"
+                  ? "English"
+                  : "Indonesia"}
               </div>
             </div>
           </div>
@@ -565,10 +637,33 @@ export function SettingsView({
         >
           <div className="overflow-hidden">
           <div className="px-5 pb-5 pt-3 border-t border-[#ECECF6] dark:border-[#2B2944] space-y-4">
+            {/* Output Language for AI Generation */}
+            <div>
+              <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">
+                {t("Bahasa Hasil Generate AI", "AI Generated Output Language")}
+              </label>
+              <select
+                value={form.output_language || "auto"}
+                onChange={(e) =>
+                  setForm({ ...form, output_language: e.target.value as OutputLanguage })
+                }
+                className="w-full rounded-2xl border border-[#ECECF6] dark:border-[#2B2944] bg-[#F8F9FE] dark:bg-[#141326] px-3.5 py-2.5 text-sm"
+              >
+                <option value="auto">
+                  {t(
+                    "Ikuti Bahasa Materi (Default)",
+                    "Follow Material Language (Default)"
+                  )}
+                </option>
+                <option value="id">Indonesia</option>
+                <option value="en">English</option>
+              </select>
+            </div>
+
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">
-                  Cakupan Materi
+                  {t("Cakupan Materi", "Material Scope")}
                 </label>
                 <select
                   value={form.source_mode}
@@ -577,18 +672,18 @@ export function SettingsView({
                   }
                   className="w-full rounded-2xl border border-[#ECECF6] dark:border-[#2B2944] bg-[#F8F9FE] dark:bg-[#141326] px-3.5 py-2.5 text-sm"
                 >
-                  <option value="strict">Strict (Khusus Materi)</option>
-                  <option value="enriched">Enriched (Materi + Pengayaan)</option>
+                  <option value="strict">{t("Strict (Khusus Materi)", "Strict (Material Only)")}</option>
+                  <option value="enriched">{t("Enriched (Materi + Pengayaan)", "Enriched (Material + Enrichment)")}</option>
                 </select>
               </div>
 
               <div>
                 <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">
-                  Jumlah Soal Default
+                  {t("Jumlah Soal Default", "Default Question Count")}
                 </label>
                 <input
                   type="number"
-                  name="daily_goal_questions"
+                  name="default_question_count"
                   autoComplete="off"
                   min={1}
                   max={200}
@@ -605,7 +700,7 @@ export function SettingsView({
 
               <div>
                 <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">
-                  Visual Soal
+                  {t("Visual Soal", "Question Visuals")}
                 </label>
                 <select
                   value={form.visual_mode}
@@ -614,16 +709,16 @@ export function SettingsView({
                   }
                   className="w-full rounded-2xl border border-[#ECECF6] dark:border-[#2B2944] bg-[#F8F9FE] dark:bg-[#141326] px-3.5 py-2.5 text-sm"
                 >
-                  <option value="auto">Otomatis</option>
-                  <option value="charts_svg">Grafik Matplotlib &amp; SVG</option>
-                  <option value="pdf_only">Gambar PDF saja</option>
-                  <option value="none">Tanpa Visual</option>
+                  <option value="auto">{t("Otomatis", "Auto")}</option>
+                  <option value="charts_svg">{t("Grafik Matplotlib & SVG", "Matplotlib Charts & SVG")}</option>
+                  <option value="pdf_only">{t("Gambar PDF saja", "PDF Images Only")}</option>
+                  <option value="none">{t("Tanpa Visual", "No Visuals")}</option>
                 </select>
               </div>
 
               <div>
                 <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">
-                  Kesulitan
+                  {t("Kesulitan", "Difficulty")}
                 </label>
                 <select
                   value={form.difficulty}
@@ -632,17 +727,17 @@ export function SettingsView({
                   }
                   className="w-full rounded-2xl border border-[#ECECF6] dark:border-[#2B2944] bg-[#F8F9FE] dark:bg-[#141326] px-3.5 py-2.5 text-sm"
                 >
-                  <option value="easy">Mudah</option>
-                  <option value="medium">Sedang</option>
-                  <option value="hard">Sulit</option>
-                  <option value="mixed">Campuran</option>
+                  <option value="easy">{t("Mudah", "Easy")}</option>
+                  <option value="medium">{t("Sedang", "Medium")}</option>
+                  <option value="hard">{t("Sulit", "Hard")}</option>
+                  <option value="mixed">{t("Campuran", "Mixed")}</option>
                 </select>
               </div>
             </div>
 
             <div>
               <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-2">
-                Tipe Soal Default
+                {t("Tipe Soal Default", "Default Question Types")}
               </label>
               <div className="grid grid-cols-2 gap-2">
                 {TYPE_OPTIONS.map((opt) => {
@@ -677,7 +772,7 @@ export function SettingsView({
                       ) : (
                         <Square className="w-4 h-4 text-slate-400 shrink-0" />
                       )}
-                      <span>{opt.label}</span>
+                      <span>{lang === "en" ? opt.labelEn : opt.labelId}</span>
                     </button>
                   );
                 })}
@@ -701,13 +796,13 @@ export function SettingsView({
             </div>
             <div className="min-w-0">
               <div className="font-extrabold text-slate-900 dark:text-white flex items-center gap-2">
-                <span>Koneksi AI</span>
+                <span>{t("Koneksi AI", "AI Connection")}</span>
                 <span className="text-[10px] font-bold uppercase px-2 py-0.5 rounded-full bg-slate-200/80 dark:bg-[#2B2944] text-slate-600 dark:text-slate-300">
-                  Lanjutan
+                  {t("Lanjutan", "Advanced")}
                 </span>
               </div>
               <div className="text-xs text-slate-500 dark:text-slate-400 truncate">
-                Aktif: {form.ai_provider.toUpperCase()} · {form.ai_model}
+                {t("Aktif", "Active")}: {form.ai_provider.toUpperCase()} · {form.ai_model}
               </div>
             </div>
           </div>
@@ -730,7 +825,7 @@ export function SettingsView({
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
               <div>
                 <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">
-                  Provider AI
+                  {t("Provider AI", "AI Provider")}
                 </label>
                 <select
                   value={form.ai_provider}
@@ -740,20 +835,20 @@ export function SettingsView({
                   <option value="gemini">Google Gemini (Free Tier)</option>
                   <option value="groq">Groq (Free Tier)</option>
                   <option value="openrouter">OpenRouter (:free / Paid)</option>
-                  <option value="custom">Custom (OpenAI-Compatible / Token Murah)</option>
-                  <option value="ollama">Ollama (Lokal)</option>
+                  <option value="custom">Custom (OpenAI-Compatible)</option>
+                  <option value="ollama">Ollama ({t("Lokal", "Local")})</option>
                 </select>
                 <p className="text-[11px] text-slate-500 mt-1">
-                  Status di backend/.env:{" "}
+                  {t("Status di backend/.env:", "Status in backend/.env:")}{" "}
                   <strong className={envHasKey ? "text-emerald-500" : "text-amber-500"}>
-                    {envHasKey ? "Terdeteksi" : "Belum diisi"}
+                    {envHasKey ? t("Terdeteksi", "Detected") : t("Belum diisi", "Not set")}
                   </strong>
                 </p>
               </div>
 
               <div>
                 <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">
-                  Model AI
+                  {t("Model AI", "AI Model")}
                 </label>
                 <input
                   type="text"
@@ -788,7 +883,7 @@ export function SettingsView({
                 {form.ai_provider === "custom" && (
                   <div>
                     <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">
-                      Custom Base URL (Opsional jika sudah di backend/.env)
+                      {t("Custom Base URL (Opsional jika sudah di backend/.env)", "Custom Base URL (Optional if set in backend/.env)")}
                     </label>
                     <input
                       type="text"
@@ -803,7 +898,10 @@ export function SettingsView({
                 )}
                 <div>
                   <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">
-                    API Key Opsional (Kosongkan untuk pakai dari backend/.env)
+                    {t(
+                      "API Key Opsional (Kosongkan untuk pakai dari backend/.env)",
+                      "Optional API Key (Leave blank to use backend/.env)"
+                    )}
                   </label>
                   <input
                     type="password"
@@ -811,7 +909,10 @@ export function SettingsView({
                     onChange={(e) =>
                       setForm({ ...form, custom_api_key: e.target.value })
                     }
-                    placeholder="Biarkan kosong jika sudah diatur di backend/.env"
+                    placeholder={t(
+                      "Biarkan kosong jika sudah diatur di backend/.env",
+                      "Leave blank if already configured in backend/.env"
+                    )}
                     className="w-full rounded-2xl border border-[#ECECF6] dark:border-[#2B2944] bg-[#F8F9FE] dark:bg-[#141326] px-3.5 py-2.5 text-sm"
                   />
                 </div>
@@ -828,10 +929,13 @@ export function SettingsView({
           <div className="rounded-3xl border-2 border-amber-500/35 bg-amber-500/10 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="space-y-0.5">
               <div className="text-sm font-extrabold text-slate-900 dark:text-white">
-                Simpan Progres dengan Daftar Akun
+                {t("Simpan Progres dengan Daftar Akun", "Save Progress by Registering an Account")}
               </div>
               <div className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-                Daftarkan akun agar kuis, journey, dan progres Mode Tamu kamu tidak hilang.
+                {t(
+                  "Daftarkan akun agar kuis, journey, dan progres Mode Tamu kamu tidak hilang.",
+                  "Register an account so your quizzes, journeys, and Guest Mode progress won't be lost."
+                )}
               </div>
             </div>
             <button
@@ -840,7 +944,7 @@ export function SettingsView({
               className="btn-pill-amber inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-xs font-extrabold transition cursor-pointer shrink-0"
             >
               <UserPlus className="w-4 h-4" />
-              <span>Daftar Akun</span>
+              <span>{t("Daftar Akun", "Register Account")}</span>
             </button>
           </div>
         )
@@ -849,10 +953,13 @@ export function SettingsView({
           <div className="card-surface rounded-3xl p-4 sm:p-5 flex items-center justify-between gap-3">
             <div>
               <div className="text-sm font-extrabold text-slate-900 dark:text-white">
-                Keluar atau Ganti Akun
+                {t("Keluar atau Ganti Akun", "Log Out or Switch Account")}
               </div>
               <div className="text-xs text-slate-500 dark:text-slate-400">
-                Sesi login sekarang akan dihapus dari perangkat ini.
+                {t(
+                  "Sesi login sekarang akan dihapus dari perangkat ini.",
+                  "Your current login session will be removed from this device."
+                )}
               </div>
             </div>
             <button
@@ -861,7 +968,7 @@ export function SettingsView({
               className="inline-flex items-center gap-1.5 px-4 py-2.5 rounded-full bg-rose-500/12 hover:bg-rose-500/20 text-rose-600 dark:text-rose-300 text-xs font-extrabold transition cursor-pointer shrink-0"
             >
               <LogOut className="w-4 h-4" />
-              <span>Keluar</span>
+              <span>{t("Keluar", "Log Out")}</span>
             </button>
           </div>
         )
@@ -880,7 +987,7 @@ export function SettingsView({
         >
           <div className="inline-flex items-center gap-2 px-4 py-2.5 rounded-full border border-emerald-500/40 bg-emerald-500/15 dark:bg-emerald-950/90 backdrop-blur-md text-emerald-700 dark:text-emerald-300 text-xs sm:text-sm font-extrabold shadow-[0_8px_24px_rgba(16,185,129,0.2)]">
             <CheckCircle2 className="w-4 h-4 text-emerald-500 shrink-0" />
-            <span>Pengaturan berhasil disimpan!</span>
+            <span>{t("Pengaturan berhasil disimpan!", "Settings saved successfully!")}</span>
           </div>
         </div>
 
@@ -901,7 +1008,7 @@ export function SettingsView({
               className="btn-pill-soft h-11 inline-flex items-center justify-center gap-1.5 px-4 text-sm font-extrabold cursor-pointer disabled:opacity-50"
             >
               <RotateCcw className="w-4 h-4" />
-              <span>Batalkan</span>
+              <span>{t("Batalkan", "Discard")}</span>
             </button>
             <button
               type="button"
@@ -910,7 +1017,7 @@ export function SettingsView({
               className="btn-pill-primary h-11 inline-flex items-center justify-center gap-1.5 px-4 text-sm font-extrabold cursor-pointer disabled:opacity-50"
             >
               <Save className="w-4 h-4" />
-              <span>{saving ? "Menyimpan..." : "Simpan"}</span>
+              <span>{saving ? t("Menyimpan...", "Saving...") : t("Simpan", "Save")}</span>
             </button>
           </div>
         </div>
@@ -932,10 +1039,13 @@ export function SettingsView({
             </div>
             <div className="space-y-1">
               <h3 className="text-base font-black text-slate-900 dark:text-white">
-                Yakin ingin keluar?
+                {t("Yakin ingin keluar?", "Are you sure you want to log out?")}
               </h3>
               <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                Sesi login kamu di perangkat ini akan dihapus dan kamu perlu masuk kembali untuk melanjutkan.
+                {t(
+                  "Sesi login kamu di perangkat ini akan dihapus dan kamu perlu masuk kembali untuk melanjutkan.",
+                  "Your login session on this device will be removed and you'll need to sign in again to continue."
+                )}
               </p>
             </div>
             <div className="grid grid-cols-2 gap-2.5 pt-1">
@@ -944,7 +1054,7 @@ export function SettingsView({
                 onClick={() => setLogoutConfirmOpen(false)}
                 className="btn-pill-soft h-10 text-xs font-extrabold cursor-pointer"
               >
-                Batal
+                {t("Batal", "Cancel")}
               </button>
               <button
                 type="button"
@@ -954,7 +1064,7 @@ export function SettingsView({
                 }}
                 className="h-10 rounded-full bg-rose-500 hover:bg-rose-600 text-white text-xs font-extrabold transition cursor-pointer shadow-sm shadow-rose-500/30"
               >
-                Ya, Keluar
+                {t("Ya, Keluar", "Yes, Log Out")}
               </button>
             </div>
           </div>

@@ -25,6 +25,7 @@ import { ShareQuizModal } from "./ShareQuizModal";
 import { TimerSelector } from "./TimerSelector";
 import { exportQuizMarkdown } from "@/lib/exportUtils";
 import type { SavedPlaySession } from "@/lib/playSession";
+import { useI18n } from "@/lib/i18n";
 import { getQuizCover } from "@/lib/quizCover";
 import type { PlayConfig, QuizSet } from "@/lib/types";
 
@@ -49,6 +50,7 @@ export function StudySheetView({
   onQuizUpdated,
   onBack,
 }: StudySheetViewProps) {
+  const { t } = useI18n();
   const [search, setSearch] = useState("");
   const [openIds, setOpenIds] = useState<Record<string, boolean>>({});
   const [showPlaySettings, setShowPlaySettings] = useState(false);
@@ -101,7 +103,7 @@ export function StudySheetView({
           className="inline-flex items-center gap-1.5 text-sm font-semibold text-slate-600 dark:text-slate-300 hover:text-indigo-600 dark:hover:text-indigo-400 transition cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Kembali ke Library</span>
+          <span>{t("Kembali ke Library", "Back to Library")}</span>
         </button>
 
         <div className="relative hidden sm:flex items-center gap-1.5">
@@ -118,7 +120,7 @@ export function StudySheetView({
             }`}
           >
             <SlidersHorizontal className="w-3.5 h-3.5 shrink-0" />
-            <span>Atur</span>
+            <span>{t("Atur", "Setup")}</span>
           </button>
 
           <button
@@ -135,7 +137,7 @@ export function StudySheetView({
             }`}
           >
             <Pencil className="w-3.5 h-3.5 shrink-0" />
-            <span>{editMode ? "Selesai" : "Edit"}</span>
+            <span>{editMode ? t("Selesai", "Done") : t("Edit", "Edit")}</span>
           </button>
 
           <button
@@ -144,7 +146,7 @@ export function StudySheetView({
             className="inline-flex items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-300 hover:border-[#6949FF]/50 hover:text-[#6949FF] text-xs font-semibold transition cursor-pointer"
           >
             <Share2 className="w-3.5 h-3.5 shrink-0" />
-            <span>Bagikan</span>
+            <span>{t("Bagikan", "Share")}</span>
           </button>
 
           <button
@@ -160,7 +162,7 @@ export function StudySheetView({
             }`}
           >
             <Download className="w-3.5 h-3.5 shrink-0" />
-            <span>Ekspor</span>
+            <span>{t("Ekspor", "Export")}</span>
           </button>
 
           {showExportMenu && (
@@ -174,7 +176,7 @@ export function StudySheetView({
                 className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5 text-indigo-500" />
-                <span>Unduh Markdown (.md)</span>
+                <span>{t("Unduh Markdown (.md)", "Download Markdown (.md)")}</span>
               </button>
               <button
                 type="button"
@@ -185,7 +187,7 @@ export function StudySheetView({
                 className="w-full flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
               >
                 <Printer className="w-3.5 h-3.5 text-indigo-500" />
-                <span>Print / Simpan PDF</span>
+                <span>{t("Print / Simpan PDF", "Print / Save PDF")}</span>
               </button>
             </div>
           )}
@@ -236,17 +238,19 @@ export function StudySheetView({
                 </div>
                 <div className="flex flex-wrap items-center gap-1.5">
                   <span className="text-[11px] sm:text-xs font-extrabold px-2.5 py-1 rounded-full bg-black/20 ring-1 ring-white/15 text-white backdrop-blur-sm">
-                    {quiz.questions.length} Soal
+                    {quiz.questions.length} {t("Soal", "Questions")}
                   </span>
                   <span className="text-[11px] sm:text-xs font-bold px-2.5 py-1 rounded-full bg-white/18 ring-1 ring-white/20 text-white backdrop-blur-sm">
-                    {quiz.source_mode === "strict" ? "Khusus Materi" : "Materi + Pengayaan"}
+                    {quiz.source_mode === "strict"
+                      ? t("Khusus Materi", "Material Only")
+                      : t("Materi + Pengayaan", "Material + Enrichment")}
                   </span>
                 </div>
               </div>
 
               {quiz.play_count > 0 && (
                 <span className="inline-flex items-center gap-1 text-[11px] sm:text-xs font-extrabold px-2.5 py-1 rounded-full bg-white/20 ring-1 ring-white/25 text-white backdrop-blur-sm shrink-0">
-                  Akurasi terbaik {quiz.best_accuracy}%
+                  {t(`Akurasi terbaik ${quiz.best_accuracy}%`, `Best accuracy ${quiz.best_accuracy}%`)}
                 </span>
               )}
             </div>
@@ -269,7 +273,7 @@ export function StudySheetView({
         {showPlaySettings && (
           <div className="rounded-2xl bg-slate-50 dark:bg-slate-950/70 border border-slate-200 dark:border-slate-800 p-4 space-y-3 no-print">
             <div className="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              Pengaturan Sesi Main
+              {t("Pengaturan Sesi Main", "Play Session Settings")}
             </div>
             <div className="space-y-3 text-xs">
               <TimerSelector
@@ -295,7 +299,7 @@ export function StudySheetView({
                     setPlayConfig({ ...playConfig, speed_scoring: e.target.checked })
                   }
                 />
-                <span>Skor Kecepatan</span>
+                <span>{t("Skor Kecepatan", "Speed Scoring")}</span>
               </label>
 
               <label className="inline-flex items-center gap-1.5 font-semibold text-slate-700 dark:text-slate-300 cursor-pointer">
@@ -317,7 +321,7 @@ export function StudySheetView({
                     setPlayConfig({ ...playConfig, instant_explanation: e.target.checked })
                   }
                 />
-                <span>Pembahasan Instan</span>
+                <span>{t("Pembahasan Instan", "Instant Explanation")}</span>
               </label>
               </div>
             </div>
@@ -334,7 +338,10 @@ export function StudySheetView({
             >
               <Play className="w-4 h-4 fill-current" />
               <span>
-                Lanjutkan (Soal {savedSession.currentIdx + 1}/{savedSession.questions.length})
+                {t(
+                  `Lanjutkan (Soal ${savedSession.currentIdx + 1}/${savedSession.questions.length})`,
+                  `Resume (Q${savedSession.currentIdx + 1}/${savedSession.questions.length})`
+                )}
               </span>
             </button>
           )}
@@ -344,7 +351,7 @@ export function StudySheetView({
             className="btn-pill-primary inline-flex items-center justify-center gap-2 px-6 py-2.5 text-sm font-extrabold cursor-pointer"
           >
             <Play className="w-4 h-4 fill-current" />
-            <span>{savedSession ? "Main Baru" : "Mainkan Kuis"}</span>
+            <span>{savedSession ? t("Main Baru", "Start New") : t("Mainkan Kuis", "Play Quiz")}</span>
           </button>
         </div>
 
@@ -364,7 +371,7 @@ export function StudySheetView({
               }`}
             >
               <SlidersHorizontal className="w-4 h-4 shrink-0" />
-              <span>Atur</span>
+              <span>{t("Atur", "Setup")}</span>
             </button>
 
             <button
@@ -381,7 +388,7 @@ export function StudySheetView({
               }`}
             >
               <Pencil className="w-4 h-4 shrink-0" />
-              <span>Edit</span>
+              <span>{editMode ? t("Selesai", "Done") : t("Edit", "Edit")}</span>
             </button>
 
             <button
@@ -393,7 +400,7 @@ export function StudySheetView({
               className="flex flex-col items-center justify-center gap-1 py-2 px-1 rounded-2xl border border-transparent bg-slate-100/80 dark:bg-slate-800/70 text-slate-600 dark:text-slate-300 text-[11px] font-bold transition cursor-pointer active:scale-95"
             >
               <Share2 className="w-4 h-4 shrink-0" />
-              <span>Bagikan</span>
+              <span>{t("Bagikan", "Share")}</span>
             </button>
 
             <button
@@ -409,7 +416,7 @@ export function StudySheetView({
               }`}
             >
               <Download className="w-4 h-4 shrink-0" />
-              <span>Ekspor</span>
+              <span>{t("Ekspor", "Export")}</span>
             </button>
           </div>
 
@@ -424,7 +431,7 @@ export function StudySheetView({
                 className="w-full flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
               >
                 <Download className="w-3.5 h-3.5 text-indigo-500" />
-                <span>Unduh Markdown (.md)</span>
+                <span>{t("Unduh Markdown (.md)", "Download Markdown (.md)")}</span>
               </button>
               <button
                 type="button"
@@ -435,7 +442,7 @@ export function StudySheetView({
                 className="w-full flex items-center gap-2 px-3 py-2.5 rounded-xl text-xs font-semibold text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 cursor-pointer"
               >
                 <Printer className="w-3.5 h-3.5 text-indigo-500" />
-                <span>Print / Simpan PDF</span>
+                <span>{t("Print / Simpan PDF", "Print / Save PDF")}</span>
               </button>
             </div>
           )}
@@ -451,7 +458,7 @@ export function StudySheetView({
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            placeholder="Cari soal atau topik..."
+            placeholder={t("Cari soal atau topik...", "Search questions or topics...")}
             className="w-full rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 pl-10 pr-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-indigo-500/60"
           />
         </div>
@@ -462,7 +469,11 @@ export function StudySheetView({
           className="inline-flex items-center justify-center gap-1.5 px-4 py-2.5 rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 hover:bg-slate-50 dark:hover:bg-slate-800 text-xs font-semibold text-slate-700 dark:text-slate-200 transition cursor-pointer shrink-0"
         >
           {allOpened ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-          <span>{allOpened ? "Tutup Semua Pembahasan" : "Buka Semua Pembahasan"}</span>
+          <span>
+            {allOpened
+              ? t("Tutup Semua Pembahasan", "Hide All Explanations")
+              : t("Buka Semua Pembahasan", "Show All Explanations")}
+          </span>
         </button>
       </div>
 
@@ -472,12 +483,12 @@ export function StudySheetView({
           const isOpen = Boolean(openIds[q.id]);
           const typeLabel =
             q.question_type === "true_false"
-              ? "Benar / Salah"
+              ? t("Benar / Salah", "True / False")
               : q.question_type === "short_answer"
-              ? "Isian Singkat"
+              ? t("Isian Singkat", "Short Answer")
               : q.question_type === "essay"
               ? "Essay"
-              : "Pilihan Ganda";
+              : t("Pilihan Ganda", "Multiple Choice");
 
           return (
             <article
@@ -558,12 +569,12 @@ export function StudySheetView({
                   {isOpen ? (
                     <>
                       <ChevronUp className="w-4 h-4" />
-                      <span>Sembunyikan Kunci &amp; Pembahasan</span>
+                      <span>{t("Sembunyikan Kunci & Pembahasan", "Hide Answer & Explanation")}</span>
                     </>
                   ) : (
                     <>
                       <ChevronDown className="w-4 h-4" />
-                      <span>Lihat Kunci &amp; Pembahasan</span>
+                      <span>{t("Lihat Kunci & Pembahasan", "Show Answer & Explanation")}</span>
                     </>
                   )}
                 </button>
@@ -578,14 +589,15 @@ export function StudySheetView({
                 {q.question_type === "short_answer" && (
                   <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/30 p-3.5 text-emerald-800 dark:text-emerald-200 space-y-1">
                     <div className="text-[11px] font-bold uppercase tracking-wider opacity-80">
-                      Kunci Jawaban
+                      {t("Kunci Jawaban", "Answer Key")}
                     </div>
                     <div className="font-bold">
                       {q.model_answer || q.accepted_answers?.[0] || "-"}
                     </div>
                     {q.accepted_answers && q.accepted_answers.length > 1 && (
                       <div className="text-xs opacity-85">
-                        Variasi diterima: {q.accepted_answers.join(" · ")}
+                        {t("Variasi diterima:", "Accepted variations:")}{" "}
+                        {q.accepted_answers.join(" · ")}
                       </div>
                     )}
                   </div>
@@ -596,7 +608,7 @@ export function StudySheetView({
                     {q.model_answer && (
                       <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/30 p-3.5 text-emerald-800 dark:text-emerald-200">
                         <div className="text-[11px] font-bold uppercase tracking-wider opacity-80 mb-1">
-                          Jawaban Ideal
+                          {t("Jawaban Ideal", "Model Answer")}
                         </div>
                         <MathText text={q.model_answer} />
                       </div>
@@ -604,7 +616,7 @@ export function StudySheetView({
                     {q.rubric_points && q.rubric_points.length > 0 && (
                       <div className="rounded-xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200 dark:border-slate-800 p-3.5 text-xs text-slate-700 dark:text-slate-300">
                         <div className="font-bold text-slate-900 dark:text-white mb-1.5">
-                          Poin Kunci Penilaian:
+                          {t("Poin Kunci Penilaian:", "Key Grading Points:")}
                         </div>
                         <ul className="list-disc pl-5 space-y-1">
                           {q.rubric_points.map((pt, i) => (
@@ -617,7 +629,9 @@ export function StudySheetView({
                 )}
 
                 <div className="text-slate-700 dark:text-slate-300 leading-relaxed">
-                  <span className="font-bold text-slate-900 dark:text-white">Pembahasan: </span>
+                  <span className="font-bold text-slate-900 dark:text-white">
+                    {t("Pembahasan: ", "Explanation: ")}
+                  </span>
                   <MathText text={q.explanation} />
                   <ExplanationImages images={q.explanation_images} />
                 </div>
@@ -627,7 +641,7 @@ export function StudySheetView({
                     <Quote className="w-3.5 h-3.5 text-indigo-500 shrink-0 mt-0.5" />
                     <span className="leading-relaxed">
                       <strong className="text-slate-700 dark:text-slate-300">
-                        Kutipan Materi:{" "}
+                        {t("Kutipan Materi: ", "Source Excerpt: ")}
                       </strong>
                       {q.source_excerpt}
                     </span>
@@ -640,7 +654,10 @@ export function StudySheetView({
 
         {filteredQuestions.length === 0 && (
           <div className="text-center py-12 text-slate-500 dark:text-slate-400 text-sm">
-            Tidak ada soal yang cocok dengan kata kunci &ldquo;{search}&rdquo;.
+            {t(
+              `Tidak ada soal yang cocok dengan kata kunci "${search}".`,
+              `No questions match "${search}".`
+            )}
           </div>
         )}
       </div>

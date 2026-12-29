@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Nunito, Geist_Mono } from "next/font/google";
+import { I18nProvider } from "@/lib/i18n";
 import "./globals.css";
 
 const nunito = Nunito({
@@ -38,7 +39,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       suppressHydrationWarning
     >
       <body className="min-h-full flex flex-col bg-[#F8F9FE] text-slate-900 dark:bg-[#121121] dark:text-slate-100 transition-colors">
-        {children}
+        <I18nProvider>{children}</I18nProvider>
       </body>
     </html>
   );

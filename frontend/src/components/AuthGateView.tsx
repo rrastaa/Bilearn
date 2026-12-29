@@ -19,6 +19,7 @@ import {
   loginOAuth,
   registerAccount,
 } from "@/lib/api";
+import { useI18n } from "@/lib/i18n";
 import type { AuthProvidersConfig, AuthUser } from "@/lib/types";
 
 interface AuthGateViewProps {
@@ -34,6 +35,7 @@ export function AuthGateView({
   subtitle,
   onCancelToGuest,
 }: AuthGateViewProps) {
+  const { lang, setLang, t } = useI18n();
   const [mode, setMode] = useState<"login" | "register">(initialMode);
   const [email, setEmail] = useState("");
   const [displayName, setDisplayName] = useState("");
@@ -175,6 +177,26 @@ export function AuthGateView({
   return (
     <div className="min-h-screen flex items-center justify-center px-4 py-8 bg-[#F8F9FE] dark:bg-[#121121]">
       <div className="w-full max-w-md space-y-6">
+        {/* Compact ID / EN Toggle */}
+        <div className="flex justify-end">
+          <div className="inline-flex items-center p-1 rounded-full border border-[#ECECF6] dark:border-[#2B2944] bg-white/90 dark:bg-[#1B1A2E]/90 shadow-xs">
+            {(["id", "en"] as const).map((code) => (
+              <button
+                key={code}
+                type="button"
+                onClick={() => setLang(code)}
+                className={`px-2.5 py-1 rounded-full text-[11px] font-black uppercase transition cursor-pointer ${
+                  lang === code
+                    ? "bg-[#6949FF] text-white shadow-xs"
+                    : "text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
+                }`}
+              >
+                {code}
+              </button>
+            ))}
+          </div>
+        </div>
+
         {/* Brand Header */}
         <div className="text-center space-y-3">
           <div className="w-14 h-14 mx-auto rounded-3xl bg-[#6949FF] flex items-center justify-center text-white shadow-lg shadow-[#6949FF]/35">
@@ -182,11 +204,14 @@ export function AuthGateView({
           </div>
           <div>
             <h1 className="text-2xl sm:text-3xl font-black tracking-tight text-slate-900 dark:text-white">
-              Selamat datang di Bilearn
+              {t("Selamat datang di Bilearn", "Welcome to Bilearn")}
             </h1>
             <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 mt-1">
               {subtitle ||
-                "Masuk sekali tanpa batas waktu agar kuis, Journey & progresmu tersimpan aman."}
+                t(
+                  "Masuk sekali tanpa batas waktu agar kuis, Journey & progresmu tersimpan aman.",
+                  "Sign in once with no session timeout so your quizzes, Journeys & progress stay safe."
+                )}
             </p>
           </div>
         </div>
@@ -206,7 +231,7 @@ export function AuthGateView({
                   : "text-slate-600 dark:text-slate-300"
                 }`}
             >
-              Masuk
+              {t("Masuk", "Sign In")}
             </button>
             <button
               type="button"
@@ -219,7 +244,7 @@ export function AuthGateView({
                   : "text-slate-600 dark:text-slate-300"
                 }`}
             >
-              Daftar Akun
+              {t("Daftar Akun", "Create Account")}
             </button>
           </div>
 
@@ -235,7 +260,7 @@ export function AuthGateView({
             {mode === "register" && (
               <div>
                 <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
-                  Nama Panggilan
+                  {t("Nama Panggilan", "Display Name")}
                 </label>
                 <div className="relative">
                   <User className="w-4 h-4 text-slate-400 absolute left-3.5 top-1/2 -translate-y-1/2" />
@@ -245,7 +270,7 @@ export function AuthGateView({
                     autoComplete="nickname"
                     value={displayName}
                     onChange={(e) => setDisplayName(e.target.value)}
-                    placeholder="Contoh: Rasti fans munchen ㅋㅋㅋ"
+                    placeholder={t("Contoh: Rasti fans munchen ㅋㅋㅋ", "e.g., Alex, Sam...")}
                     className="w-full rounded-2xl border border-[#ECECF6] dark:border-[#2B2944] bg-[#F8F9FE] dark:bg-[#141326] pl-10 pr-4 py-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#6949FF]/60"
                   />
                 </div>
@@ -254,7 +279,7 @@ export function AuthGateView({
 
             <div>
               <label className="block text-xs font-bold text-slate-600 dark:text-slate-300 mb-1">
-                {mode === "login" ? "Email atau Username" : "Email"}
+                {mode === "login" ? t("Email atau Username", "Email or Username") : "Email"}
               </label>
               <div className="relative">
                 {mode === "login" ? (
@@ -269,7 +294,11 @@ export function AuthGateView({
                   required
                   value={email}
                   onChange={(e) => setEmail(e.target.value)}
-                  placeholder={mode === "login" ? "kamu@email.com atau @username" : "kamu@email.com"}
+                  placeholder={
+                    mode === "login"
+                      ? t("kamu@email.com atau @username", "you@email.com or @username")
+                      : t("kamu@email.com", "you@email.com")
+                  }
                   className="w-full rounded-2xl border border-[#ECECF6] dark:border-[#2B2944] bg-[#F8F9FE] dark:bg-[#141326] pl-10 pr-4 py-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#6949FF]/60"
                 />
               </div>
@@ -287,7 +316,7 @@ export function AuthGateView({
                   minLength={6}
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  placeholder="Minimal 6 karakter"
+                  placeholder={t("Minimal 6 karakter", "At least 6 characters")}
                   className="w-full rounded-2xl border border-[#ECECF6] dark:border-[#2B2944] bg-[#F8F9FE] dark:bg-[#141326] pl-10 pr-4 py-2.5 text-sm font-semibold focus:outline-none focus:ring-2 focus:ring-[#6949FF]/60"
                 />
               </div>
@@ -302,7 +331,11 @@ export function AuthGateView({
                 <Loader2 className="w-4 h-4 animate-spin" />
               ) : (
                 <>
-                  <span>{mode === "register" ? "Buat Akun & Masuk" : "Masuk Sekarang"}</span>
+                  <span>
+                    {mode === "register"
+                      ? t("Buat Akun & Masuk", "Create Account & Sign In")
+                      : t("Masuk Sekarang", "Sign In Now")}
+                  </span>
                   <ArrowRight className="w-4 h-4" />
                 </>
               )}
@@ -313,7 +346,7 @@ export function AuthGateView({
           <div className="relative flex items-center py-1">
             <div className="flex-1 border-t border-[#ECECF6] dark:border-[#2B2944]" />
             <span className="px-3 text-[11px] font-bold text-slate-400 uppercase tracking-wider">
-              atau 
+              {t("atau", "or")}
             </span>
             <div className="flex-1 border-t border-[#ECECF6] dark:border-[#2B2944]" />
           </div>
@@ -364,7 +397,7 @@ export function AuthGateView({
               className="w-full h-11 rounded-2xl bg-[#EFEFF8] dark:bg-[#232138] hover:bg-[#E5E4F4] dark:hover:bg-[#2C2946] text-slate-700 dark:text-slate-200 text-xs sm:text-sm font-extrabold inline-flex items-center justify-center gap-2 transition cursor-pointer disabled:opacity-60"
             >
               <ArrowLeft className="w-4 h-4 text-[#6949FF] dark:text-[#9D85FF]" />
-              <span>Kembali ke Mode Tamu</span>
+              <span>{t("Kembali ke Mode Tamu", "Back to Guest Mode")}</span>
             </button>
           ) : (
             <button
@@ -378,7 +411,7 @@ export function AuthGateView({
               ) : (
                 <>
                   <Sparkles className="w-4 h-4 text-[#6949FF] dark:text-[#9D85FF]" />
-                  <span>Masuk sebagai Tamu (Guest)</span>
+                  <span>{t("Masuk sebagai Tamu (Guest)", "Continue as Guest")}</span>
                 </>
               )}
             </button>

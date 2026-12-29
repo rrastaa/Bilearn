@@ -5,6 +5,8 @@ export type QuestionTypeMode = string;
 export type VisualMode = "auto" | "charts_svg" | "pdf_only" | "none";
 export type VisualKind = "matplotlib" | "svg" | "pdf_image";
 export type AIProvider = "gemini" | "groq" | "openrouter" | "ollama" | "custom";
+export type UILanguage = "id" | "en";
+export type OutputLanguage = "auto" | "id" | "en";
 
 export interface ExtractedImage {
   id: string;
@@ -164,6 +166,8 @@ export interface AppSettings {
   custom_api_key: string;
   custom_base_url?: string;
   ollama_base_url: string;
+  ui_language?: UILanguage;
+  output_language?: OutputLanguage;
 }
 
 export interface PlayConfig {

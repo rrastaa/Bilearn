@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Infinity as InfinityIcon } from "lucide-react";
+import { useI18n } from "@/lib/i18n";
 import type { TimerMode } from "@/lib/types";
 
 interface TimerSelectorProps {
@@ -12,19 +13,19 @@ interface TimerSelectorProps {
   compact?: boolean;
 }
 
-function formatCenterTime(seconds: number): { main: string; sub: string } {
+function formatCenterTime(seconds: number, isEn: boolean): { main: string; sub: string } {
   const rounded = Math.round(seconds);
   if (rounded <= 0) {
-    return { main: "∞", sub: "Santai" };
+    return { main: "∞", sub: isEn ? "Relaxed" : "Santai" };
   }
   if (rounded < 60) {
-    return { main: `${rounded}d`, sub: `${rounded} detik` };
+    return { main: `${rounded}${isEn ? "s" : "d"}`, sub: `${rounded} ${isEn ? "seconds" : "detik"}` };
   }
   const mins = Math.floor(rounded / 60);
   const rem = rounded % 60;
   return {
     main: `${mins}:${String(rem).padStart(2, "0")}`,
-    sub: `${rounded} detik`,
+    sub: `${rounded} ${isEn ? "seconds" : "detik"}`,
   };
 }
 
@@ -32,9 +33,11 @@ export function TimerSelector({
   timerSeconds,
   timerMode,
   onChange,
-  totalLabel = "Total 1 Kuis/Stage",
+  totalLabel,
   compact = false,
 }: TimerSelectorProps) {
+  const { lang, t } = useI18n();
+  const resolvedTotalLabel = totalLabel || t("Total 1 Kuis/Stage", "Total per Quiz/Stage");
   const dialRef = useRef<HTMLDivElement | null>(null);
   const draggingRef = useRef(false);
   const prevAngleRef = useRef(0);
@@ -159,7 +162,8 @@ export function TimerSelector({
   };
 
   const centerText = formatCenterTime(
-    isDragging ? Math.round(liveSeconds / 5) * 5 : timerSeconds
+    isDragging ? Math.round(liveSeconds / 5) * 5 : timerSeconds,
+    lang === "en"
   );
   const accentColor = timerMode === "total" ? "#F59E0B" : "#6949FF";
 
@@ -180,7 +184,7 @@ export function TimerSelector({
               : "text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
           }`}
         >
-          Per Soal
+          {t("Per Soal", "Per Question")}
         </button>
         <button
           type="button"
@@ -191,7 +195,7 @@ export function TimerSelector({
               : "text-slate-500 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white"
           }`}
         >
-          {totalLabel}
+          {resolvedTotalLabel}
         </button>
       </div>
 
@@ -206,7 +210,7 @@ export function TimerSelector({
         className={`relative touch-none select-none flex items-center justify-center rounded-full transition-transform duration-200 ease-out ${
           isDragging ? "cursor-grabbing scale-[1.04]" : "cursor-grab hover:scale-[1.015]"
         }`}
-        title="Putar jarum jam untuk mengatur durasi waktu"
+        title={t("Putar jarum jam untuk mengatur durasi waktu", "Rotate the clock hand to set duration")}
       >
         {/* Outer SVG Dial with Tick Marks & Progress Ring */}
         <svg
@@ -320,7 +324,7 @@ export function TimerSelector({
           </span>
           {!isNoTimer && lapCount > 0 && (
             <span className="mt-0.5 text-[9px] font-extrabold px-1.5 py-0.2 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-300 transition-all duration-200">
-              +{lapCount} putaran
+              +{lapCount} {t("putaran", "laps")}
             </span>
           )}
         </div>
@@ -342,7 +346,7 @@ export function TimerSelector({
         }`}
       >
         <InfinityIcon className="w-3.5 h-3.5" />
-        <span>Main Santai (Tanpa Timer)</span>
+        <span>{t("Main Santai (Tanpa Timer)", "Relaxed Mode (No Timer)")}</span>
       </button>
     </div>
   );

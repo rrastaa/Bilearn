@@ -534,6 +534,30 @@ def _format_pdf_image_catalog(pdf_images: list[ExtractedImage]) -> str:
     return "\n".join(lines)
 
 
+def _build_language_rule(output_language: Optional[str]) -> str:
+    lang = (output_language or "auto").strip().lower()
+    if lang == "en":
+        return (
+            "OUTPUT LANGUAGE: Write ALL generated output (title, summary, topics, key_points, "
+            "questions, options, model_answer, accepted_answers, rubric_points, explanation, "
+            "visual_caption, and True/False options as [\"True\", \"False\"]) strictly in natural, "
+            "clear English, even if the source material is in another language."
+        )
+    if lang == "id":
+        return (
+            "BAHASA OUTPUT: Tulis SELURUH hasil generate (judul, ringkasan, topik, key_points, "
+            "pertanyaan, opsi jawaban, model_answer, accepted_answers, rubric_points, pembahasan, "
+            "visual_caption, serta opsi Benar/Salah sebagai [\"Benar\", \"Salah\"]) dalam Bahasa "
+            "Indonesia yang baik dan jelas, meskipun materi sumber berbahasa lain."
+        )
+    return (
+        "BAHASA OUTPUT: Ikuti bahasa utama materi sumber secara otomatis (misal jika materi "
+        "berbahasa Inggris, tulis seluruh soal, opsi, pembahasan, judul, dan ringkasan dalam "
+        "Bahasa Inggris termasuk opsi [\"True\", \"False\"]; jika materi berbahasa Indonesia atau "
+        "campuran, gunakan Bahasa Indonesia termasuk opsi [\"Benar\", \"Salah\"])."
+    )
+
+
 def _detect_numbered_question_count(text: str) -> int:
     """Detect whether a text segment is a question bank and estimate its numbered question count."""
     if not text:
@@ -633,11 +657,12 @@ async def plan_quiz_blueprint(req: BlueprintRequest, settings: AppSettings) -> Q
             if detected_q_bank >= 5
             else ""
         )
+        lang_rule = _build_language_rule(req.output_language or settings.output_language)
         user_prompt = f"""
 Analisis seluruh isi materi berikut ({source_label}) secara MENDETAIL dan pecah menjadi daftar LENGKAP semua sub-topik, konsep, rumus, definisi, teorema, dan contoh penting sehingga BENAR-BENAR 100% isi materi terlatih tanpa ada bagian yang terlewat.
 
 Aturan:
-- Bahasa output mengikuti bahasa utama materi (default Bahasa Indonesia).
+- {lang_rule}
 - Mode cakupan: {req.source_mode} ("strict" = hanya dari materi; "enriched" = materi + pengayaan relevan).
 - Tingkat kesulitan target: {req.difficulty}.
 - Instruksi khusus user: {req.custom_instructions or "(tidak ada)"}.{bank_rule}
@@ -1079,9 +1104,11 @@ async def stream_generate_quiz(
             f"Aturan masing-masing tipe:\n{details}"
         )
 
+    lang_rule = _build_language_rule(req.output_language or settings.output_language)
     system_prompt = (
         "Kamu adalah pembuat soal kuis interaktif ahli (gaya Kahoot edukatif). "
         "Gunakan format LaTeX ($...$ atau $$...$$) untuk rumus matematika/sains jika relevan. "
+        f"{lang_rule} "
         "Kembalikan HANYA JSON valid tanpa teks pembuka/penutup."
     )
 
@@ -1125,6 +1152,7 @@ async def stream_generate_quiz(
         user_prompt = f"""
 Buat TEPAT {batch["count"]} soal kuis berkualitas tinggi berdasarkan materi berikut.
 
+{lang_rule}
 {source_mode_rule}
 Tingkat kesulitan: {req.difficulty}.
 Tipe soal: {qtype_rule}
@@ -1327,6 +1355,24 @@ async def grade_essay_answer(
             graded_by="ai",
         )
 
+    out_lang = (req.output_language or settings.output_language or "auto").strip().lower()
+    if out_lang == "en":
+        feedback_lang_rule = (
+            "`feedback` must be 2-3 concise sentences in English: appreciate what is correct "
+            "and briefly explain any missing points."
+        )
+    elif out_lang == "id":
+        feedback_lang_rule = (
+            "`feedback` maksimal 2-3 kalimat dalam Bahasa Indonesia: apresiasi bagian yang sudah "
+            "benar dan jelaskan singkat poin yang masih kurang (jika ada)."
+        )
+    else:
+        feedback_lang_rule = (
+            "`feedback` maksimal 2-3 kalimat mengikuti bahasa pertanyaan/jawaban siswa "
+            "(English jika soal berbahasa Inggris, Bahasa Indonesia jika berbahasa Indonesia): "
+            "apresiasi bagian yang sudah benar dan jelaskan singkat poin yang masih kurang."
+        )
+
     rubric_lines = "\n".join(f"{i}. {pt}" for i, pt in enumerate(rubric, start=1))
 
     system_prompt = (
@@ -1358,7 +1404,7 @@ Aturan Penilaian:
 - Berikan nilai parsial (0 sampai 100) yang adil sesuai kelengkapan pemahaman.
 - Jangan menghukum perbedaan gaya bahasa, singkatan umum, atau parafrase yang maknanya benar.
 - `matched_rubric` harus berupa array boolean dengan panjang TEPAT {len(rubric)} (true jika poin rubrik terpenuhi secara makna).
-- `feedback` maksimal 2-3 kalimat dalam Bahasa Indonesia: apresiasi bagian yang sudah benar dan jelaskan singkat poin yang masih kurang (jika ada).
+- {feedback_lang_rule}
 
 Format JSON wajib:
 {{

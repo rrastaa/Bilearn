@@ -13,6 +13,7 @@ import type {
   GradeEssayResponse,
   Journey,
   JourneySummary,
+  OutputLanguage,
   ParsedDocumentResult,
   ProvidersResponse,
   QuestionTypeItem,
@@ -266,6 +267,7 @@ export async function planBlueprint(
     visual_mode: VisualMode;
     custom_instructions: string;
     pdf_images: ExtractedImage[];
+    output_language?: OutputLanguage;
   },
   signal?: AbortSignal
 ): Promise<QuizBlueprint> {
@@ -309,6 +311,7 @@ export async function streamGenerateQuiz(
     blueprint?: QuizBlueprint | null;
     existing_questions?: QuizQuestion[];
     start_batch?: number;
+    output_language?: OutputLanguage;
   },
   callbacks: {
     onProgress: (ev: GenerateProgressEvent) => void;
@@ -515,6 +518,7 @@ export async function createJourney(
     stage_count?: number;
     custom_instructions: string;
     pdf_images: ExtractedImage[];
+    output_language?: OutputLanguage;
   },
   signal?: AbortSignal
 ): Promise<Journey> {

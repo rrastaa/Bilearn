@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { ShareQuizModal } from "./ShareQuizModal";
 import type { SavedPlaySession } from "@/lib/playSession";
+import { useI18n } from "@/lib/i18n";
 import { getQuizCover } from "@/lib/quizCover";
 import type { JourneySummary, QuizSetSummary } from "@/lib/types";
 
@@ -50,6 +51,7 @@ export function QuizLibraryView({
   onDeleteJourney,
   onCreateNew,
 }: QuizLibraryViewProps) {
+  const { lang, t } = useI18n();
   const [search, setSearch] = useState("");
   const [tab, setTab] = useState<"quizzes" | "journeys">(initialTab);
   const [shareTarget, setShareTarget] = useState<{ id: string; title: string } | null>(null);
@@ -75,8 +77,14 @@ export function QuizLibraryView({
           </h1>
           <p className="text-sm text-slate-500 dark:text-slate-400">
             {tab === "journeys"
-              ? "Pilih Journey untuk melanjutkan perjalanan belajarmu dari Stage terakhir."
-              : "Klik kartu mana saja untuk membuka Study Sheet atau langsung mainkan kuisnya."}
+              ? t(
+                  "Pilih Journey untuk melanjutkan perjalanan belajarmu dari Stage terakhir.",
+                  "Choose a Journey to continue your learning path from the last Stage."
+                )
+              : t(
+                  "Klik kartu mana saja untuk membuka Study Sheet atau langsung mainkan kuisnya.",
+                  "Click any card to open its Study Sheet or start playing right away."
+                )}
           </p>
         </div>
 
@@ -88,7 +96,11 @@ export function QuizLibraryView({
           }`}
         >
           <Plus className="w-4 h-4 stroke-[2.75]" />
-          <span>{tab === "journeys" ? "Buat Journey Baru" : "Buat Kuis Baru"}</span>
+          <span>
+            {tab === "journeys"
+              ? t("Buat Journey Baru", "Create New Journey")
+              : t("Buat Kuis Baru", "Create New Quiz")}
+          </span>
         </button>
       </div>
 
@@ -98,14 +110,18 @@ export function QuizLibraryView({
           type="text"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
-          placeholder={tab === "journeys" ? "Cari Journey..." : "Cari kuis di library..."}
+          placeholder={
+            tab === "journeys"
+              ? t("Cari Journey...", "Search Journeys...")
+              : t("Cari kuis di library...", "Search quizzes in library...")
+          }
           className="w-full rounded-full border border-[#ECECF6] dark:border-[#2B2944] bg-white dark:bg-[#1B1A2E] pl-11 pr-4 py-2.5 text-sm focus:outline-none focus:ring-2 focus:ring-[#6949FF]/60"
         />
       </div>
 
       {loading ? (
         <div className="text-center py-12 text-slate-500 dark:text-slate-400 text-sm">
-          Memuat Library...
+          {t("Memuat Library...", "Loading Library...")}
         </div>
       ) : tab === "journeys" ? (
         filteredJourneys.length === 0 ? (
@@ -113,8 +129,11 @@ export function QuizLibraryView({
             <Compass className="w-10 h-10 mx-auto text-amber-500/70" />
             <p className="text-sm text-slate-500 dark:text-slate-400">
               {journeys.length === 0
-                ? "Belum ada Journey. Pilih 'Mode Journey' saat membuat kuis untuk belajar bertahap per Stage!"
-                : "Tidak ada Journey yang cocok dengan pencarian."}
+                ? t(
+                    "Belum ada Journey. Pilih 'Mode Journey' saat membuat kuis untuk belajar bertahap per Stage!",
+                    "No Journeys yet. Select 'Journey Mode' when creating a quiz to learn step-by-step by Stage!"
+                  )
+                : t("Tidak ada Journey yang cocok dengan pencarian.", "No matching Journeys found.")}
             </p>
           </div>
         ) : (
@@ -170,7 +189,7 @@ export function QuizLibraryView({
                       <div className="space-y-1 pt-1">
                         <div className="flex justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400">
                           <span className="truncate max-w-[75%]">
-                            Berikutnya: Stage {j.next_stage_order}
+                            {t(`Berikutnya: Stage ${j.next_stage_order}`, `Next: Stage ${j.next_stage_order}`)}
                           </span>
                           <span>{pct}%</span>
                         </div>
@@ -193,17 +212,17 @@ export function QuizLibraryView({
                         className="btn-pill-primary flex-1 h-9 inline-flex items-center justify-center gap-1.5 px-4 text-xs font-extrabold cursor-pointer"
                       >
                         <Compass className="w-3.5 h-3.5" />
-                        <span>Buka Peta Journey</span>
+                        <span>{t("Buka Peta Journey", "Open Journey Map")}</span>
                       </button>
                       <button
                         type="button"
                         onClick={() => {
-                          if (confirm(`Hapus Journey "${j.title}"?`)) {
+                          if (confirm(t(`Hapus Journey "${j.title}"?`, `Delete Journey "${j.title}"?`))) {
                             onDeleteJourney(j.id);
                           }
                         }}
                         className="h-9 w-9 inline-flex items-center justify-center rounded-full border border-rose-500/30 text-rose-500 hover:bg-rose-500/10 transition cursor-pointer shrink-0"
-                        title="Hapus Journey"
+                        title={t("Hapus Journey", "Delete Journey")}
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -219,8 +238,11 @@ export function QuizLibraryView({
           <Library className="w-10 h-10 mx-auto text-[#6949FF]/60" />
           <p className="text-sm text-slate-500 dark:text-slate-400">
             {quizzes.length === 0
-              ? "Belum ada kuis tersimpan. Yuk buat kuis pertamamu dari materi PDF/teks!"
-              : "Tidak ada kuis yang cocok dengan pencarian."}
+              ? t(
+                  "Belum ada kuis tersimpan. Yuk buat kuis pertamamu dari materi PDF/teks!",
+                  "No saved quizzes yet. Create your first quiz from a PDF or notes!"
+                )
+              : t("Tidak ada kuis yang cocok dengan pencarian.", "No matching quizzes found.")}
           </p>
         </div>
       ) : (
@@ -255,10 +277,10 @@ export function QuizLibraryView({
                     <span
                       className={`text-xs font-extrabold px-3 py-1 rounded-full backdrop-blur-sm ${cover.tagBg}`}
                     >
-                      {quiz.question_count} Soal
+                      {quiz.question_count} {t("Soal", "Questions")}
                     </span>
                     <span className="text-[11px] font-bold text-white/90">
-                      {quiz.play_count}x dimainkan
+                      {quiz.play_count}x {t("dimainkan", "played")}
                     </span>
                   </div>
                 </div>
@@ -278,11 +300,11 @@ export function QuizLibraryView({
                     <div className="flex flex-wrap gap-2 pt-1 text-xs font-semibold text-slate-600 dark:text-slate-300">
                       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F8F9FE] dark:bg-[#141326] border border-[#ECECF6] dark:border-[#2B2944]">
                         <Trophy className="w-3.5 h-3.5 text-amber-500" />
-                        <span>Best: {quiz.best_score.toLocaleString("id-ID")}</span>
+                        <span>Best: {quiz.best_score.toLocaleString(lang === "en" ? "en-US" : "id-ID")}</span>
                       </span>
                       <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#F8F9FE] dark:bg-[#141326] border border-[#ECECF6] dark:border-[#2B2944]">
                         <Target className="w-3.5 h-3.5 text-emerald-500" />
-                        <span>Akurasi: {quiz.best_accuracy}%</span>
+                        <span>{t("Akurasi:", "Accuracy:")} {quiz.best_accuracy}%</span>
                       </span>
                     </div>
                   </div>
@@ -302,17 +324,17 @@ export function QuizLibraryView({
                           >
                             <Play className="w-3.5 h-3.5 fill-current shrink-0" />
                             <span>
-                              Lanjutkan ({saved.currentIdx + 1}/{saved.questions.length})
+                              {t("Lanjutkan", "Resume")} ({saved.currentIdx + 1}/{saved.questions.length})
                             </span>
                           </button>
                           <button
                             type="button"
                             onClick={() => onPlayQuiz(quiz.id)}
                             className="btn-pill-primary h-9 inline-flex items-center justify-center gap-1.5 px-4 text-xs font-extrabold whitespace-nowrap cursor-pointer shrink-0"
-                            title="Mulai sesi baru dari soal 1"
+                            title={t("Mulai sesi baru dari soal 1", "Start a new session from question 1")}
                           >
                             <RotateCcw className="w-3.5 h-3.5 shrink-0" />
-                            <span>Baru</span>
+                            <span>{t("Baru", "New")}</span>
                           </button>
                         </div>
                         <div className="flex items-center gap-2">
@@ -328,19 +350,19 @@ export function QuizLibraryView({
                             type="button"
                             onClick={() => setShareTarget({ id: quiz.id, title: quiz.title })}
                             className="h-9 w-9 inline-flex items-center justify-center rounded-full border border-[#ECECF6] dark:border-[#2B2944] text-slate-500 hover:text-[#6949FF] hover:border-[#6949FF]/40 transition cursor-pointer shrink-0"
-                            title="Bagikan link kuis"
+                            title={t("Bagikan link kuis", "Share quiz link")}
                           >
                             <Share2 className="w-4 h-4" />
                           </button>
                           <button
                             type="button"
                             onClick={() => {
-                              if (confirm(`Hapus kuis "${quiz.title}"?`)) {
+                              if (confirm(t(`Hapus kuis "${quiz.title}"?`, `Delete quiz "${quiz.title}"?`))) {
                                 onDeleteQuiz(quiz.id);
                               }
                             }}
                             className="h-9 w-9 inline-flex items-center justify-center rounded-full border border-rose-500/30 text-rose-500 hover:bg-rose-500/10 transition cursor-pointer shrink-0"
-                            title="Hapus kuis"
+                            title={t("Hapus kuis", "Delete quiz")}
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -354,7 +376,7 @@ export function QuizLibraryView({
                           className="btn-pill-primary flex-1 h-9 inline-flex items-center justify-center gap-1.5 px-4 text-xs font-extrabold whitespace-nowrap cursor-pointer"
                         >
                           <Play className="w-3.5 h-3.5 fill-current shrink-0" />
-                          <span>Main</span>
+                          <span>{t("Main", "Play")}</span>
                         </button>
                         <button
                           type="button"
@@ -368,19 +390,19 @@ export function QuizLibraryView({
                           type="button"
                           onClick={() => setShareTarget({ id: quiz.id, title: quiz.title })}
                           className="h-9 w-9 inline-flex items-center justify-center rounded-full border border-[#ECECF6] dark:border-[#2B2944] text-slate-500 hover:text-[#6949FF] hover:border-[#6949FF]/40 transition cursor-pointer shrink-0"
-                          title="Bagikan link kuis"
+                          title={t("Bagikan link kuis", "Share quiz link")}
                         >
                           <Share2 className="w-4 h-4" />
                         </button>
                         <button
                           type="button"
                           onClick={() => {
-                            if (confirm(`Hapus kuis "${quiz.title}"?`)) {
+                            if (confirm(t(`Hapus kuis "${quiz.title}"?`, `Delete quiz "${quiz.title}"?`))) {
                               onDeleteQuiz(quiz.id);
                             }
                           }}
                           className="h-9 w-9 inline-flex items-center justify-center rounded-full border border-rose-500/30 text-rose-500 hover:bg-rose-500/10 transition cursor-pointer shrink-0"
-                          title="Hapus kuis"
+                          title={t("Hapus kuis", "Delete quiz")}
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>

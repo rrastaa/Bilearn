@@ -20,6 +20,7 @@ import {
 import { MathText } from "./MathText";
 import { ExplanationImages, hasQuestionVisual, QuestionVisual } from "./QuestionVisual";
 import { exportQuizMarkdown } from "@/lib/exportUtils";
+import { useI18n } from "@/lib/i18n";
 import type { AttemptAnswer, QuizQuestion, QuizSet } from "@/lib/types";
 
 interface QuizResultViewProps {
@@ -49,6 +50,7 @@ export function QuizResultView({
   onOpenStudySheet,
   onBackToLibrary,
 }: QuizResultViewProps) {
+  const { lang, t } = useI18n();
   const accuracy =
     result.totalCount > 0
       ? Math.round((result.correctCount / result.totalCount) * 100)
@@ -122,7 +124,7 @@ export function QuizResultView({
         <div className="flex flex-wrap items-center justify-between gap-4">
           <div>
             <p className="text-xs font-bold uppercase tracking-wider text-indigo-200">
-              Sesi Selesai
+              {t("Sesi Selesai", "Session Complete")}
             </p>
             <h1 className="text-2xl sm:text-3xl font-extrabold mt-1">{quiz.title}</h1>
           </div>
@@ -133,7 +135,7 @@ export function QuizResultView({
               className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white/15 hover:bg-white/25 text-sm font-semibold cursor-pointer"
             >
               <Download className="w-4 h-4" />
-              <span>Ekspor .md</span>
+              <span>{t("Ekspor .md", "Export .md")}</span>
             </button>
             <button
               type="button"
@@ -165,17 +167,23 @@ export function QuizResultView({
               <div>
                 <div className="text-sm font-black text-white">
                   {earnedStars === 3
-                    ? "Sempurna! 3 Bintang Diraih!"
+                    ? t("Sempurna! 3 Bintang Diraih!", "Perfect! 3 Stars Earned!")
                     : earnedStars === 2
-                    ? "Hebat! 2 Bintang Diraih!"
+                    ? t("Hebat! 2 Bintang Diraih!", "Great! 2 Stars Earned!")
                     : earnedStars === 1
-                    ? "Stage Lulus! 1 Bintang Diraih!"
-                    : "Belum Lulus Stage (0 Bintang)"}
+                    ? t("Stage Lulus! 1 Bintang Diraih!", "Stage Passed! 1 Star Earned!")
+                    : t("Belum Lulus Stage (0 Bintang)", "Stage Not Passed Yet (0 Stars)")}
                 </div>
                 <div className="text-xs text-white/80">
                   {earnedStars >= 1
-                    ? "Stage berikutnya di peta Journey sudah terbuka!"
-                    : "Capai akurasi minimal 60% untuk lulus dan membuka Stage berikutnya."}
+                    ? t(
+                        "Stage berikutnya di peta Journey sudah terbuka!",
+                        "The next Stage on your Journey map is now unlocked!"
+                      )
+                    : t(
+                        "Capai akurasi minimal 60% untuk lulus dan membuka Stage berikutnya.",
+                        "Reach at least 60% accuracy to pass and unlock the next Stage."
+                      )}
                 </div>
               </div>
             </div>
@@ -186,16 +194,16 @@ export function QuizResultView({
           <div className="rounded-2xl bg-black/20 p-3 sm:p-4">
             <div className="flex items-center gap-1 text-[11px] sm:text-xs text-indigo-200">
               <Trophy className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-              <span className="truncate">Skor</span>
+              <span className="truncate">{t("Skor", "Score")}</span>
             </div>
             <div className="text-lg sm:text-3xl font-black mt-1">
-              {result.score.toLocaleString("id-ID")}
+              {result.score.toLocaleString(lang === "en" ? "en-US" : "id-ID")}
             </div>
           </div>
           <div className="rounded-2xl bg-black/20 p-3 sm:p-4">
             <div className="flex items-center gap-1 text-[11px] sm:text-xs text-indigo-200">
               <Target className="w-3.5 h-3.5 sm:w-4 sm:h-4 shrink-0" />
-              <span className="truncate">Akurasi</span>
+              <span className="truncate">{t("Akurasi", "Accuracy")}</span>
             </div>
             <div className="text-lg sm:text-3xl font-black mt-1">
               {accuracy}%{" "}
@@ -222,7 +230,12 @@ export function QuizResultView({
               className="btn-pill-amber inline-flex items-center justify-center gap-2 px-5 py-2.5 font-extrabold cursor-pointer"
             >
               <RotateCcw className="w-4 h-4" />
-              <span>Ulangi yang Salah Saja ({wrongQuestions.length})</span>
+              <span>
+                {t(
+                  `Ulangi yang Salah Saja (${wrongQuestions.length})`,
+                  `Retry Wrong Only (${wrongQuestions.length})`
+                )}
+              </span>
             </button>
           )}
           <button
@@ -231,7 +244,7 @@ export function QuizResultView({
             className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-white text-[#6949FF] hover:bg-[#F3F0FF] font-extrabold shadow-[0_4px_0_rgba(40,20,120,0.28)] active:translate-y-0.5 transition cursor-pointer"
           >
             <RotateCcw className="w-4 h-4" />
-            <span>Main Ulang Semua</span>
+            <span>{t("Main Ulang Semua", "Replay All")}</span>
           </button>
           {!isJourneyMode && (
             <button
@@ -240,7 +253,7 @@ export function QuizResultView({
               className="inline-flex items-center justify-center gap-2 px-4 py-2.5 rounded-full bg-white/15 hover:bg-white/25 text-white font-bold transition cursor-pointer"
             >
               <BookOpen className="w-4 h-4" />
-              <span>Lihat Study Sheet</span>
+              <span>{t("Lihat Study Sheet", "Open Study Sheet")}</span>
             </button>
           )}
           <button
@@ -249,7 +262,11 @@ export function QuizResultView({
             className="inline-flex items-center justify-center gap-2 px-5 py-2.5 rounded-full bg-black/25 hover:bg-black/35 text-white font-extrabold transition cursor-pointer"
           >
             {isJourneyMode && <Compass className="w-4 h-4" />}
-            <span>{isJourneyMode ? "Kembali ke Journey" : "Ke Quiz Library"}</span>
+            <span>
+              {isJourneyMode
+                ? t("Kembali ke Journey", "Back to Journey")
+                : t("Ke Quiz Library", "To Quiz Library")}
+            </span>
           </button>
         </div>
       </div>
@@ -259,10 +276,13 @@ export function QuizResultView({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div>
             <h2 className="text-lg font-black text-slate-900 dark:text-white">
-              Review Jawaban
+              {t("Review Jawaban", "Answer Review")}
             </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Soal yang salah otomatis dibuka agar kamu fokus memperbaiki kekeliruan; ketuk soal lain untuk melihat detail.
+              {t(
+                "Soal yang salah otomatis dibuka agar kamu fokus memperbaiki kekeliruan; ketuk soal lain untuk melihat detail.",
+                "Incorrect answers are expanded automatically so you can focus on fixing mistakes; tap others to view details."
+              )}
             </p>
           </div>
           {visibleItems.length > 1 && (
@@ -271,7 +291,7 @@ export function QuizResultView({
               onClick={toggleExpandAll}
               className="no-print text-xs font-extrabold text-[#6949FF] dark:text-[#C4B5FF] hover:underline cursor-pointer"
             >
-              {allVisibleExpanded ? "Lipat Semua" : "Buka Semua"}
+              {allVisibleExpanded ? t("Lipat Semua", "Collapse All") : t("Buka Semua", "Expand All")}
             </button>
           )}
         </div>
@@ -287,7 +307,7 @@ export function QuizResultView({
                 : "card-surface text-slate-600 dark:text-slate-300 hover:border-[#6949FF]/40"
             }`}
           >
-            Semua ({playedQuestions.length})
+            {t("Semua", "All")} ({playedQuestions.length})
           </button>
           <button
             type="button"
@@ -298,7 +318,7 @@ export function QuizResultView({
                 : "card-surface text-slate-600 dark:text-slate-300 hover:border-rose-500/40"
             }`}
           >
-            Perlu Dipelajari ({wrongQuestions.length})
+            {t("Perlu Dipelajari", "Needs Review")} ({wrongQuestions.length})
           </button>
           <button
             type="button"
@@ -309,15 +329,15 @@ export function QuizResultView({
                 : "card-surface text-slate-600 dark:text-slate-300 hover:border-emerald-500/40"
             }`}
           >
-            Sudah Benar ({correctQuestions.length})
+            {t("Sudah Benar", "Correct")} ({correctQuestions.length})
           </button>
         </div>
 
         {visibleItems.length === 0 ? (
           <div className="card-surface rounded-2xl p-6 text-center text-sm text-slate-500 dark:text-slate-400">
             {reviewFilter === "wrong"
-              ? "Hebat! Tidak ada jawaban salah di sesi ini."
-              : "Belum ada soal pada filter ini."}
+              ? t("Hebat! Tidak ada jawaban salah di sesi ini.", "Awesome! No wrong answers in this session.")
+              : t("Belum ada soal pada filter ini.", "No questions match this filter.")}
           </div>
         ) : (
           <div className="space-y-3">
@@ -356,7 +376,7 @@ export function QuizResultView({
                       </div>
                       <div className="min-w-0 flex-1 space-y-1">
                         <div className="flex flex-wrap items-center gap-1.5 text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                          <span className="uppercase tracking-wider">Soal {idx + 1}</span>
+                          <span className="uppercase tracking-wider">{t("Soal", "Question")} {idx + 1}</span>
                           {q.topic_title && (
                             <span className="px-2 py-0.5 rounded-md bg-[#F8F9FE] dark:bg-[#141326] border border-[#ECECF6] dark:border-[#2B2944] text-slate-600 dark:text-slate-300 truncate max-w-[200px]">
                               {q.topic_title}
@@ -379,7 +399,7 @@ export function QuizResultView({
                             : "bg-rose-500/12 text-rose-600 dark:text-rose-400"
                         }`}
                       >
-                        {isCorrect ? `+${ans?.points_earned || 0}` : "Salah"}
+                        {isCorrect ? `+${ans?.points_earned || 0}` : t("Salah", "Wrong")}
                       </span>
                       <ChevronDown
                         className={`no-print w-4 h-4 text-slate-400 transition-transform duration-200 ${
@@ -410,20 +430,21 @@ export function QuizResultView({
                         <div className="space-y-2.5 text-sm">
                           <div className="rounded-xl border border-[#ECECF6] dark:border-[#2B2944] bg-[#F8F9FE] dark:bg-[#141326] p-3.5">
                             <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1">
-                              Jawaban Kamu (Isian Singkat)
+                              {t("Jawaban Kamu (Isian Singkat)", "Your Answer (Short Answer)")}
                             </div>
                             <p className="font-semibold text-slate-900 dark:text-white">
-                              {ans?.essay_answer || "(Tidak dijawab)"}
+                              {ans?.essay_answer || t("(Tidak dijawab)", "(No answer)")}
                             </p>
                           </div>
                           <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/25 p-3.5 text-xs text-emerald-800 dark:text-emerald-200">
-                            <strong>Kunci Jawaban: </strong>
+                            <strong>{t("Kunci Jawaban: ", "Answer Key: ")}</strong>
                             <span className="font-bold">
                               {q.model_answer || q.accepted_answers?.[0] || "-"}
                             </span>
                             {q.accepted_answers && q.accepted_answers.length > 1 && (
                               <span className="block mt-1 opacity-85">
-                                Variasi diterima: {q.accepted_answers.join(" · ")}
+                                {t("Variasi diterima:", "Accepted variations:")}{" "}
+                                {q.accepted_answers.join(" · ")}
                               </span>
                             )}
                           </div>
@@ -432,7 +453,7 @@ export function QuizResultView({
                         <div className="space-y-2.5 text-sm">
                           <div className="rounded-xl border border-[#ECECF6] dark:border-[#2B2944] bg-[#F8F9FE] dark:bg-[#141326] p-3.5">
                             <div className="flex items-center justify-between text-[11px] font-bold text-slate-500 dark:text-slate-400 mb-1">
-                              <span>Jawaban Kamu</span>
+                              <span>{t("Jawaban Kamu", "Your Answer")}</span>
                               <span
                                 className={
                                   isCorrect
@@ -440,11 +461,11 @@ export function QuizResultView({
                                     : "text-rose-600 dark:text-rose-400"
                                 }
                               >
-                                Skor Essay: {ans?.essay_score_pct ?? 0}%
+                                {t("Skor Essay:", "Essay Score:")} {ans?.essay_score_pct ?? 0}%
                               </span>
                             </div>
                             <p className="text-slate-800 dark:text-slate-200 whitespace-pre-wrap">
-                              {ans?.essay_answer || "(Tidak dijawab)"}
+                              {ans?.essay_answer || t("(Tidak dijawab)", "(No answer)")}
                             </p>
                           </div>
                           {ans?.essay_feedback && (
@@ -455,14 +476,14 @@ export function QuizResultView({
                           )}
                           {q.model_answer && (
                             <div className="rounded-xl bg-emerald-500/10 border border-emerald-500/25 p-3.5 text-xs text-emerald-800 dark:text-emerald-200">
-                              <strong>Jawaban Ideal: </strong>
+                              <strong>{t("Jawaban Ideal: ", "Model Answer: ")}</strong>
                               <MathText text={q.model_answer} />
                             </div>
                           )}
                           {q.rubric_points && q.rubric_points.length > 0 && (
                             <div className="text-xs text-slate-600 dark:text-slate-400">
                               <strong className="text-slate-800 dark:text-slate-200">
-                                Poin Kunci Rubrik:
+                                {t("Poin Kunci Rubrik:", "Key Rubric Points:")}
                               </strong>
                               <ul className="list-disc pl-5 mt-1 space-y-0.5">
                                 {q.rubric_points.map((pt, i) => (
@@ -511,7 +532,7 @@ export function QuizResultView({
                       <div className="rounded-xl bg-[#F8F9FE] dark:bg-[#141326] border border-[#ECECF6] dark:border-[#2B2944] p-3.5 text-sm text-slate-700 dark:text-slate-300 space-y-1">
                         <div className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider text-[#6949FF] dark:text-[#C4B5FF]">
                           <Lightbulb className="w-3.5 h-3.5" />
-                          <span>Pembahasan</span>
+                          <span>{t("Pembahasan", "Explanation")}</span>
                         </div>
                         <div className="leading-relaxed">
                           <MathText text={q.explanation} />

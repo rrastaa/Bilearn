@@ -37,6 +37,7 @@ import {
   streamGenerateQuiz,
 } from "@/lib/api";
 import { TimerSelector } from "./TimerSelector";
+import { useI18n } from "@/lib/i18n";
 import {
   estimateGeneratingRemaining,
   estimatePlanningRemaining,
@@ -50,6 +51,7 @@ import type {
   ExtractedImage,
   GenerateProgressEvent,
   Journey,
+  OutputLanguage,
   QuestionTypeItem,
   QuizBlueprint,
   QuizQuestion,
@@ -62,13 +64,15 @@ import type {
 
 const QUESTION_TYPE_OPTIONS: {
   id: QuestionTypeItem;
-  label: string;
-  desc: string;
+  labelId: string;
+  labelEn: string;
+  descId: string;
+  descEn: string;
 }[] = [
-    { id: "mcq", label: "Pilihan Ganda", desc: "4 opsi A–D" },
-    { id: "true_false", label: "Benar / Salah", desc: "Cepat & tajam" },
-    { id: "short_answer", label: "Isian Singkat", desc: "1–4 kata/angka" },
-    { id: "essay", label: "Essay", desc: "Nilai AI + rubrik" },
+    { id: "mcq", labelId: "Pilihan Ganda", labelEn: "Multiple Choice", descId: "4 opsi A–D", descEn: "4 options A–D" },
+    { id: "true_false", labelId: "Benar / Salah", labelEn: "True / False", descId: "Cepat & tajam", descEn: "Fast & sharp" },
+    { id: "short_answer", labelId: "Isian Singkat", labelEn: "Short Answer", descId: "1–4 kata/angka", descEn: "1–4 words/numbers" },
+    { id: "essay", labelId: "Essay", labelEn: "Essay", descId: "Nilai AI + rubrik", descEn: "AI grading + rubric" },
   ];
 
 function resolveInitialTypes(s: AppSettings): QuestionTypeItem[] {
@@ -126,6 +130,8 @@ export function QuizGeneratorView({
   onQuizGenerated,
   onJourneyCreated,
 }: QuizGeneratorViewProps) {
+  const { lang, t } = useI18n();
+  const isEn = lang === "en";
   const [step, setStep] = useState<WizardStep>(1);
   const [createMode, setCreateMode] = useState<CreateMode>(initialMode);
   const [showAdvanced, setShowAdvanced] = useState(false);
@@ -161,12 +167,21 @@ export function QuizGeneratorView({
   const [creatingJourney, setCreatingJourney] = useState(false);
   const [timerSeconds, setTimerSeconds] = useState<number>(settings.timer_seconds);
   const [timerMode, setTimerMode] = useState<TimerMode>(settings.timer_mode || "per_question");
+  const [outputLanguage, setOutputLanguage] = useState<OutputLanguage>(
+    settings.output_language || "auto"
+  );
   const [customInstructions, setCustomInstructions] = useState("");
 
   useEffect(() => {
     setTimerSeconds(settings.timer_seconds);
     setTimerMode(settings.timer_mode || "per_question");
   }, [settings.timer_seconds, settings.timer_mode]);
+
+  useEffect(() => {
+    if (settings.output_language) {
+      setOutputLanguage(settings.output_language);
+    }
+  }, [settings.output_language]);
 
   useEffect(() => {
     if (presetTypes && presetTypes.length > 0) {
@@ -536,6 +551,7 @@ export function QuizGeneratorView({
               : Math.max(2, Math.min(maxManualStages, journeyTotalStages || 6)),
           custom_instructions: customInstructions,
           pdf_images: pdfImages,
+          output_language: outputLanguage,
         },
         controller.signal
       );
@@ -591,6 +607,7 @@ export function QuizGeneratorView({
           visual_mode: visualMode,
           custom_instructions: customInstructions,
           pdf_images: pdfImages,
+          output_language: outputLanguage,
         },
         controller.signal
       );
@@ -727,6 +744,7 @@ export function QuizGeneratorView({
           blueprint: useBlueprint,
           existing_questions: existingQs,
           start_batch: startBatch,
+          output_language: outputLanguage,
         },
         {
           onProgress: (ev) => setProgress(ev),
@@ -918,8 +936,14 @@ export function QuizGeneratorView({
   const sourceCount = getEffectiveSourceSections().length;
   const stepLabels = [
     { num: 1 as WizardStep, title: "Mode" },
-    { num: 2 as WizardStep, title: "Materi" },
-    { num: 3 as WizardStep, title: createMode === "journey" ? "Detail Journey" : "Detail Kuis" },
+    { num: 2 as WizardStep, title: t("Materi", "Material") },
+    {
+      num: 3 as WizardStep,
+      title:
+        createMode === "journey"
+          ? t("Detail Journey", "Journey Details")
+          : t("Detail Kuis", "Quiz Details"),
+    },
     { num: 4 as WizardStep, title: "Generate" },
   ];
 
@@ -1076,13 +1100,16 @@ export function QuizGeneratorView({
           <div className="space-y-1">
             <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#6949FF] dark:text-[#9D85FF]">
               <Sparkles className="w-4 h-4" />
-              <span>Langkah 1 dari 3</span>
+              <span>{t("Langkah 1 dari 3", "Step 1 of 3")}</span>
             </div>
             <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">
-              Mau buat apa hari ini?
+              {t("Mau buat apa hari ini?", "What would you like to create today?")}
             </h1>
             <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-              Pilih mode latihan yang paling cocok dengan gaya belajarmu.
+              {t(
+                "Pilih mode latihan yang paling cocok dengan gaya belajarmu.",
+                "Choose the practice mode that best fits your learning style."
+              )}
             </p>
           </div>
 
@@ -1160,7 +1187,7 @@ export function QuizGeneratorView({
               </div>
               <div className="relative z-10 space-y-1.5">
                 <div className="text-base font-black">
-                  Mode Kuis
+                  {t("Mode Kuis", "Quiz Mode")}
                 </div>
                 <p
                   className={`text-xs leading-relaxed ${createMode === "quiz"
@@ -1168,7 +1195,10 @@ export function QuizGeneratorView({
                       : "text-slate-600 dark:text-slate-300"
                     }`}
                 >
-                  Langsung buat 1 set kuis siap main (jumlah soal bebas atau 100% materi) lengkap dengan Study Sheet &amp; Flashcard.
+                  {t(
+                    "Langsung buat 1 set kuis siap main (jumlah soal bebas atau 100% materi) lengkap dengan Study Sheet & Flashcard.",
+                    "Instantly create 1 ready-to-play quiz set (custom count or 100% material) complete with Study Sheet & Flashcards."
+                  )}
                 </p>
               </div>
               <div className="relative z-10 flex flex-wrap gap-1.5">
@@ -1178,7 +1208,7 @@ export function QuizGeneratorView({
                       : "bg-[#6949FF]/15 dark:bg-[#8B5CF6]/25 text-[#5B3DF5] dark:text-[#DDD6FE]"
                     }`}
                 >
-                  Cepat &amp; Langsung
+                  {t("Cepat & Langsung", "Fast & Direct")}
                 </span>
                 <span
                   className={`text-[10px] font-extrabold px-2.5 py-1 rounded-full ${createMode === "quiz"
@@ -1186,7 +1216,7 @@ export function QuizGeneratorView({
                       : "bg-[#EC4899]/12 dark:bg-[#EC4899]/20 text-[#BE185D] dark:text-[#FBCFE8]"
                     }`}
                 >
-                  100% Materi
+                  {t("100% Materi", "100% Material")}
                 </span>
               </div>
             </button>
@@ -1253,7 +1283,7 @@ export function QuizGeneratorView({
               </div>
               <div className="relative z-10 space-y-1.5">
                 <div className="text-base font-black">
-                  Mode Journey
+                  {t("Mode Journey", "Journey Mode")}
                 </div>
                 <p
                   className={`text-xs leading-relaxed ${createMode === "journey"
@@ -1261,7 +1291,10 @@ export function QuizGeneratorView({
                       : "text-slate-600 dark:text-slate-300"
                     }`}
                 >
-                  Pecah materi besar jadi beberapa Stage berprogres ala Duolingo + Boss Stage akhir. Cocok untuk belajar bertahap!
+                  {t(
+                    "Pecah materi besar jadi beberapa Stage berprogres ala Duolingo + Boss Stage akhir. Cocok untuk belajar bertahap!",
+                    "Split large materials into progressive Duolingo-style Stages + a final Boss Stage. Great for step-by-step learning!"
+                  )}
                 </p>
               </div>
               <div className="relative z-10 flex flex-wrap gap-1.5">
@@ -1271,7 +1304,7 @@ export function QuizGeneratorView({
                       : "bg-amber-500/18 dark:bg-amber-500/25 text-amber-800 dark:text-amber-200"
                     }`}
                 >
-                  Bertahap per Stage
+                  {t("Bertahap per Stage", "Step-by-Step Stages")}
                 </span>
                 <span
                   className={`text-[10px] font-extrabold px-2.5 py-1 rounded-full ${createMode === "journey"
@@ -1279,7 +1312,7 @@ export function QuizGeneratorView({
                       : "bg-orange-500/15 dark:bg-rose-500/20 text-orange-800 dark:text-orange-200"
                     }`}
                 >
-                  Bintang &amp; Boss
+                  {t("Bintang & Boss", "Stars & Boss")}
                 </span>
               </div>
             </button>
@@ -1293,7 +1326,8 @@ export function QuizGeneratorView({
                 }`}
             >
               <span>
-                Lanjut Input Materi ({createMode === "journey" ? "Mode Journey" : "Mode Kuis"})
+                {t("Lanjut Input Materi", "Continue to Material Input")} (
+                {createMode === "journey" ? t("Mode Journey", "Journey Mode") : t("Mode Kuis", "Quiz Mode")})
               </span>
               <ArrowRight className="w-4 h-4" />
             </button>
@@ -1313,21 +1347,24 @@ export function QuizGeneratorView({
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
                 <span>
-                  Kembali
+                  {t("Kembali", "Back")}
                 </span>
               </button>
               <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-[#6949FF] dark:text-[#9D85FF]">
                 <FileText className="w-4 h-4" />
-                <span>Langkah 2 dari 3</span>
+                <span>{t("Langkah 2 dari 3", "Step 2 of 3")}</span>
               </div>
             </div>
             <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">
               {createMode === "journey"
-                ? "Materi apa yang mau dijadikan Journey?"
-                : "Materi apa yang mau kamu latih?"}
+                ? t("Materi apa yang mau dijadikan Journey?", "What material do you want to turn into a Journey?")
+                : t("Materi apa yang mau kamu latih?", "What material do you want to practice?")}
             </h1>
             <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-              Drag &amp; drop dokumen belajarmu atau tempel catatan langsung di bawah.
+              {t(
+                "Drag & drop dokumen belajarmu atau tempel catatan langsung di bawah.",
+                "Drag & drop your study documents or paste your notes directly below."
+              )}
             </p>
           </div>
 
@@ -1381,18 +1418,21 @@ export function QuizGeneratorView({
             </div>
             <p className="text-sm font-extrabold text-slate-800 dark:text-slate-100">
               {isDragging
-                ? "Lepaskan file di sini"
-                : "Tarik file ke sini, atau klik untuk pilih"}
+                ? t("Lepaskan file di sini", "Drop files here")
+                : t("Tarik file ke sini, atau klik untuk pilih", "Drag files here, or click to browse")}
             </p>
             <p className="text-xs text-slate-500 dark:text-slate-400 mt-1">
-              PDF, DOCX, PPTX, XLSX, TXT, MD, CSV · Bisa unggah beberapa file sekaligus
+              {t(
+                "PDF, DOCX, PPTX, XLSX, TXT, MD, CSV · Bisa unggah beberapa file sekaligus",
+                "PDF, DOCX, PPTX, XLSX, TXT, MD, CSV · Upload multiple files at once"
+              )}
             </p>
           </div>
 
           {parsing && (
             <div className="flex items-center gap-2 text-xs text-[#6949FF] dark:text-[#B9ABFF] font-bold">
               <Loader2 className="w-4 h-4 animate-spin" />
-              <span>Mengekstrak teks dan gambar dari dokumen...</span>
+              <span>{t("Mengekstrak teks dan gambar dari dokumen...", "Extracting text and images from documents...")}</span>
             </div>
           )}
 
@@ -1433,13 +1473,13 @@ export function QuizGeneratorView({
           <div>
             <div className="flex items-center justify-between mb-1.5">
               <label className="text-xs font-bold text-slate-600 dark:text-slate-400">
-                Atau tempel catatan / teks materi langsung
+                {t("Atau tempel catatan / teks materi langsung", "Or paste your notes / study text directly")}
               </label>
               {charCount > 0 && (
                 <span className="text-[11px] font-bold text-emerald-600 dark:text-emerald-400 inline-flex items-center gap-1">
                   <CheckCircle2 className="w-3.5 h-3.5" />
-                  {parsedPages > 0 ? `${parsedPages} halaman · ` : ""}
-                  {charCount.toLocaleString("id-ID")} karakter siap
+                  {parsedPages > 0 ? `${parsedPages} ${t("halaman", "pages")} · ` : ""}
+                  {charCount.toLocaleString(isEn ? "en-US" : "id-ID")} {t("karakter siap", "chars ready")}
                 </span>
               )}
             </div>
@@ -1447,7 +1487,10 @@ export function QuizGeneratorView({
               rows={6}
               value={pastedText}
               onChange={(e) => setPastedText(e.target.value)}
-              placeholder="Tempel ringkasan kuliah, bab buku, rumus matematika, atau catatan belajarmu di sini..."
+              placeholder={t(
+                "Tempel ringkasan kuliah, bab buku, rumus matematika, atau catatan belajarmu di sini...",
+                "Paste lecture notes, book chapters, math formulas, or study material here..."
+              )}
               className="w-full rounded-2xl border border-[#ECECF6] dark:border-[#2B2944] bg-[#F8F9FE] dark:bg-[#141326] px-4 py-3 text-sm focus:outline-none focus:ring-2 focus:ring-[#6949FF]/60"
             />
           </div>
@@ -1462,8 +1505,8 @@ export function QuizGeneratorView({
             >
               <span>
                 {createMode === "journey"
-                  ? "Lanjut ke Detail Journey"
-                  : "Lanjut ke Detail Kuis"}
+                  ? t("Lanjut ke Detail Journey", "Continue to Journey Details")
+                  : t("Lanjut ke Detail Kuis", "Continue to Quiz Details")}
               </span>
               <ArrowRight className="w-4 h-4" />
             </button>
@@ -1482,15 +1525,17 @@ export function QuizGeneratorView({
                 className="inline-flex items-center gap-1 text-xs font-bold text-slate-500 hover:text-[#6949FF] transition cursor-pointer mb-1"
               >
                 <ArrowLeft className="w-3.5 h-3.5" />
-                <span>Ubah Materi ({charCount.toLocaleString("id-ID")} karakter)</span>
+                <span>
+                  {t("Ubah Materi", "Edit Material")} ({charCount.toLocaleString(isEn ? "en-US" : "id-ID")} {t("karakter", "chars")})
+                </span>
               </button>
               <h1 className="text-xl sm:text-2xl font-black text-slate-900 dark:text-white">
                 {createMode === "journey"
-                  ? "Atur gaya Journey yang kamu mau"
-                  : "Atur gaya kuis yang kamu mau"}
+                  ? t("Atur gaya Journey yang kamu mau", "Customize your Journey style")
+                  : t("Atur gaya kuis yang kamu mau", "Customize your quiz style")}
               </h1>
               <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
-                Cukup pilih 4 hal utama ini, lalu langsung mulai!
+                {t("Cukup pilih 4 hal utama ini, lalu langsung mulai!", "Just pick these 4 key options and start!")}
               </p>
             </div>
           </div>
@@ -1498,7 +1543,7 @@ export function QuizGeneratorView({
           {/* 1. Tipe Soal (4 friendly checkboxes) */}
           <div className="space-y-2">
             <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              1. Tipe Soal (Bisa pilih lebih dari 1)
+              {t("1. Tipe Soal (Bisa pilih lebih dari 1)", "1. Question Types (Select 1 or more)")}
             </label>
             <div className="grid grid-cols-2 gap-2.5">
               {QUESTION_TYPE_OPTIONS.map((opt) => {
@@ -1519,8 +1564,12 @@ export function QuizGeneratorView({
                       <Square className="w-4 h-4 text-slate-400 shrink-0 mt-0.5" />
                     )}
                     <div>
-                      <div className="text-xs sm:text-sm font-extrabold">{opt.label}</div>
-                      <div className="text-[11px] opacity-75">{opt.desc}</div>
+                      <div className="text-xs sm:text-sm font-extrabold">
+                        {isEn ? opt.labelEn : opt.labelId}
+                      </div>
+                      <div className="text-[11px] opacity-75">
+                        {isEn ? opt.descEn : opt.descId}
+                      </div>
                     </div>
                   </button>
                 );
@@ -1535,9 +1584,9 @@ export function QuizGeneratorView({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5 items-stretch">
                   {/* LEFT CARD: Jumlah Stage (Amber + Mini Node Path Illustration + Stepper & Quick Presets) */}
                   <div className="flex flex-col gap-2.5">
-                    <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                      2a. Jumlah Stage
-                    </label>
+                      <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                        {t("2a. Jumlah Stage", "2a. Stage Count")}
+                      </label>
                     <div
                       onClick={() => setJourneyTotalStageMode("manual")}
                       className={`flex-1 rounded-2xl border-2 p-4 flex flex-col justify-between gap-3.5 transition cursor-pointer ${
@@ -1615,7 +1664,10 @@ export function QuizGeneratorView({
                       </div>
 
                       <div className="text-[10px] font-semibold text-slate-500 dark:text-slate-400 text-center">
-                        Tahan + / − untuk ubah cepat · Maks {maxManualStages} stage
+                        {t(
+                          `Tahan + / − untuk ubah cepat · Maks ${maxManualStages} stage`,
+                          `Hold + / − to adjust fast · Max ${maxManualStages} stages`
+                        )}
                       </div>
                     </div>
 
@@ -1631,14 +1683,14 @@ export function QuizGeneratorView({
                       }`}
                     >
                       <Sparkles className="w-3.5 h-3.5" />
-                      <span>Otomatis (Sesuai Materi)</span>
+                      <span>{t("Otomatis (Sesuai Materi)", "Auto (Based on Material)")}</span>
                     </button>
                   </div>
 
                   {/* RIGHT CARD: Soal per Stage (Violet + Mini Question Card Stack Illustration + Slider) */}
                   <div className="flex flex-col gap-2.5">
                     <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                      2b. Soal per Stage
+                      {t("2b. Soal per Stage", "2b. Questions per Stage")}
                     </label>
                     <div
                       onClick={() => setJourneyCountMode("manual")}
@@ -1661,14 +1713,14 @@ export function QuizGeneratorView({
                           </div>
                           <div className="text-left">
                             <div className="text-[10px] font-extrabold uppercase tracking-wider text-slate-400">
-                              Kepadatan
+                              {t("Kepadatan", "Density")}
                             </div>
                             <div className="text-xs font-black text-slate-800 dark:text-white">
                               {journeyStageCount <= 7
-                                ? "Ringan"
+                                ? t("Ringan", "Light")
                                 : journeyStageCount <= 14
-                                ? "Seimbang"
-                                : "Padat"}
+                                ? t("Seimbang", "Balanced")
+                                : t("Padat", "Dense")}
                             </div>
                           </div>
                         </div>
@@ -1679,7 +1731,7 @@ export function QuizGeneratorView({
                               : "bg-slate-200 dark:bg-[#2B2944] text-slate-600 dark:text-slate-300"
                           }`}
                         >
-                          {journeyStageCount} Soal
+                          {journeyStageCount} {t("Soal", "Questions")}
                         </span>
                       </div>
 
@@ -1705,7 +1757,7 @@ export function QuizGeneratorView({
                       </div>
 
                       <div className="text-[11px] font-semibold text-slate-500 dark:text-slate-400 text-center">
-                        Berlaku untuk tiap Stage reguler
+                        {t("Berlaku untuk tiap Stage reguler", "Applies to each regular Stage")}
                       </div>
                     </div>
 
@@ -1721,7 +1773,7 @@ export function QuizGeneratorView({
                       }`}
                     >
                       <Sparkles className="w-3.5 h-3.5" />
-                      <span>Otomatis (AI)</span>
+                      <span>{t("Otomatis (AI)", "Auto (AI)")}</span>
                     </button>
                   </div>
                 </div>
@@ -1729,18 +1781,30 @@ export function QuizGeneratorView({
                 {/* Live Summary Pill */}
                 <p className="text-[11px] font-semibold text-slate-600 dark:text-slate-300">
                   {journeyTotalStageMode === "auto" && journeyCountMode === "auto"
-                    ? "AI otomatis membagi materi tanpa batas stage dan menyesuaikan jumlah soal tiap Stage (+ Boss Stage)."
+                    ? t(
+                        "AI otomatis membagi materi tanpa batas stage dan menyesuaikan jumlah soal tiap Stage (+ Boss Stage).",
+                        "AI automatically splits the material into stages and adapts questions per Stage (+ Boss Stage)."
+                      )
                     : journeyTotalStageMode === "manual" && journeyCountMode === "manual"
-                    ? `Ringkasan: ${journeyTotalStages} Stage reguler × ${journeyStageCount} soal = ~${journeyTotalStages * journeyStageCount} soal (+ Boss Stage).`
+                    ? t(
+                        `Ringkasan: ${journeyTotalStages} Stage reguler × ${journeyStageCount} soal = ~${journeyTotalStages * journeyStageCount} soal (+ Boss Stage).`,
+                        `Summary: ${journeyTotalStages} regular Stages × ${journeyStageCount} questions = ~${journeyTotalStages * journeyStageCount} questions (+ Boss Stage).`
+                      )
                     : journeyTotalStageMode === "manual"
-                    ? `Materi dibagi rata menjadi ${journeyTotalStages} Stage reguler (+ Boss Stage) dengan jumlah soal otomatis per stage.`
-                    : `Jumlah Stage mengikuti banyaknya materi; tiap Stage reguler berisi ${journeyStageCount} soal (+ Boss Stage).`}
+                    ? t(
+                        `Materi dibagi rata menjadi ${journeyTotalStages} Stage reguler (+ Boss Stage) dengan jumlah soal otomatis per stage.`,
+                        `Material split evenly into ${journeyTotalStages} regular Stages (+ Boss Stage) with automatic question count per stage.`
+                      )
+                    : t(
+                        `Jumlah Stage mengikuti banyaknya materi; tiap Stage reguler berisi ${journeyStageCount} soal (+ Boss Stage).`,
+                        `Stage count follows material length; each regular Stage contains ${journeyStageCount} questions (+ Boss Stage).`
+                      )}
                 </p>
               </div>
             ) : (
             <div className="space-y-2">
               <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-                2. Jumlah Soal
+                {t("2. Jumlah Soal", "2. Question Count")}
               </label>
 
               {(
@@ -1759,7 +1823,7 @@ export function QuizGeneratorView({
                             : "bg-slate-200 dark:bg-[#2B2944] text-slate-600 dark:text-slate-300"
                           }`}
                       >
-                        {questionCount} Soal
+                        {questionCount} {t("Soal", "Questions")}
                       </span>
                     </div>
                     <input
@@ -1792,16 +1856,22 @@ export function QuizGeneratorView({
                       }`}
                   >
                     <Layers className="w-3.5 h-3.5" />
-                    <span>100% Materi</span>
+                    <span>{t("100% Materi", "100% Material")}</span>
                   </button>
 
                   {countMode === "all_material" ? (
                     <p className="text-[11px] font-semibold text-[#6949FF] dark:text-[#B9ABFF]">
-                      Semua sub-topik dari seluruh materi akan dianalisis ke Blueprint dulu (tanpa batasan jumlah).
+                      {t(
+                        "Semua sub-topik dari seluruh materi akan dianalisis ke Blueprint dulu (tanpa batasan jumlah).",
+                        "All sub-topics across the material will be analyzed into a Blueprint first (no limit)."
+                      )}
                     </p>
                   ) : sourceCount >= 2 ? (
                     <p className="text-[11px] font-semibold text-emerald-600 dark:text-emerald-400">
-                      ✓ {questionCount} soal otomatis dibagi sama rata ke {sourceCount} sumber materi.
+                      {t(
+                        `✓ ${questionCount} soal otomatis dibagi sama rata ke ${sourceCount} sumber materi.`,
+                        `✓ ${questionCount} questions automatically divided equally across ${sourceCount} sources.`
+                      )}
                     </p>
                   ) : null}
                 </div>
@@ -1812,12 +1882,16 @@ export function QuizGeneratorView({
             <div className="space-y-2">
               <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400 flex items-center gap-1">
                 <Clock className="w-3.5 h-3.5 text-[#6949FF]" />
-                <span>3. Pengaturan Waktu</span>
+                <span>{t("3. Pengaturan Waktu", "3. Timer Settings")}</span>
               </label>
               <TimerSelector
                 timerSeconds={timerSeconds}
                 timerMode={timerMode}
-                totalLabel={createMode === "journey" ? "Total 1 Stage" : "Total 1 Kuis"}
+                totalLabel={
+                  createMode === "journey"
+                    ? t("Total 1 Stage", "Total per Stage")
+                    : t("Total 1 Kuis", "Total per Quiz")
+                }
                 onChange={(sec, mode) => {
                   setTimerSeconds(sec);
                   setTimerMode(mode);
@@ -1829,7 +1903,7 @@ export function QuizGeneratorView({
           {/* 4. Cakupan Materi */}
           <div className="space-y-2">
             <label className="block text-xs font-extrabold uppercase tracking-wider text-slate-500 dark:text-slate-400">
-              4. Cakupan Materi
+              {t("4. Cakupan Materi", "4. Material Scope")}
             </label>
             <div className="grid grid-cols-2 gap-2.5">
               <button
@@ -1840,8 +1914,12 @@ export function QuizGeneratorView({
                     : "border-[#ECECF6] dark:border-[#2B2944] text-slate-600 dark:text-slate-400"
                   }`}
               >
-                <div className="text-xs sm:text-sm font-extrabold">Khusus Materi</div>
-                <div className="text-[11px] opacity-75">100% dari sumber + kutipan asli</div>
+                <div className="text-xs sm:text-sm font-extrabold">
+                  {t("Khusus Materi", "Material Only")}
+                </div>
+                <div className="text-[11px] opacity-75">
+                  {t("100% dari sumber + kutipan asli", "100% from source + excerpts")}
+                </div>
               </button>
               <button
                 type="button"
@@ -1851,8 +1929,12 @@ export function QuizGeneratorView({
                     : "border-[#ECECF6] dark:border-[#2B2944] text-slate-600 dark:text-slate-400"
                   }`}
               >
-                <div className="text-xs sm:text-sm font-extrabold">Materi + Pengayaan</div>
-                <div className="text-[11px] opacity-75">Boleh tambah studi kasus relevan</div>
+                <div className="text-xs sm:text-sm font-extrabold">
+                  {t("Materi + Pengayaan", "Material + Enrichment")}
+                </div>
+                <div className="text-[11px] opacity-75">
+                  {t("Boleh tambah studi kasus relevan", "May add relevant case studies")}
+                </div>
               </button>
             </div>
           </div>
@@ -1880,14 +1962,14 @@ export function QuizGeneratorView({
                 <div>
                   <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">
                     {createMode === "journey"
-                      ? "Judul Journey (Opsional)"
-                      : "Judul Kuis (Opsional)"}
+                      ? t("Judul Journey (Opsional)", "Journey Title (Optional)")
+                      : t("Judul Kuis (Opsional)", "Quiz Title (Optional)")}
                   </label>
                   <input
                     type="text"
                     value={title}
                     onChange={(e) => setTitle(e.target.value)}
-                    placeholder="Otomatis dibuat AI jika kosong"
+                    placeholder={t("Otomatis dibuat AI jika kosong", "Auto-generated by AI if left blank")}
                     className="w-full rounded-xl border border-[#ECECF6] dark:border-[#2B2944] bg-white dark:bg-[#1B1A2E] px-3 py-2 text-xs"
                   />
                 </div>
@@ -1895,45 +1977,65 @@ export function QuizGeneratorView({
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">
-                      Tingkat Kesulitan
+                      {t("Tingkat Kesulitan", "Difficulty Level")}
                     </label>
                     <select
                       value={difficulty}
                       onChange={(e) => setDifficulty(e.target.value as Difficulty)}
                       className="w-full rounded-xl border border-[#ECECF6] dark:border-[#2B2944] bg-white dark:bg-[#1B1A2E] px-3 py-2 text-xs font-semibold"
                     >
-                      <option value="easy">Mudah</option>
-                      <option value="medium">Sedang</option>
-                      <option value="hard">Sulit</option>
-                      <option value="mixed">Campuran</option>
+                      <option value="easy">{t("Mudah", "Easy")}</option>
+                      <option value="medium">{t("Sedang", "Medium")}</option>
+                      <option value="hard">{t("Sulit", "Hard")}</option>
+                      <option value="mixed">{t("Campuran", "Mixed")}</option>
                     </select>
                   </div>
                   <div>
                     <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">
-                      Visual Soal
+                      {t("Visual Soal", "Question Visuals")}
                     </label>
                     <select
                       value={visualMode}
                       onChange={(e) => setVisualMode(e.target.value as VisualMode)}
                       className="w-full rounded-xl border border-[#ECECF6] dark:border-[#2B2944] bg-white dark:bg-[#1B1A2E] px-3 py-2 text-xs font-semibold"
                     >
-                      <option value="auto">Otomatis (Grafik + SVG + PDF)</option>
-                      <option value="charts_svg">Grafik Matplotlib &amp; SVG saja</option>
-                      <option value="pdf_only">Hanya Gambar PDF</option>
-                      <option value="none">Tanpa Visual (KaTeX saja)</option>
+                      <option value="auto">{t("Otomatis (Grafik + SVG + PDF)", "Auto (Charts + SVG + PDF)")}</option>
+                      <option value="charts_svg">{t("Grafik Matplotlib & SVG saja", "Matplotlib Charts & SVG only")}</option>
+                      <option value="pdf_only">{t("Hanya Gambar PDF", "PDF Images Only")}</option>
+                      <option value="none">{t("Tanpa Visual (KaTeX saja)", "No Visuals (KaTeX only)")}</option>
                     </select>
                   </div>
                 </div>
 
                 <div>
                   <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">
-                    Instruksi Khusus
+                    {t("Bahasa Hasil Generate", "Generated Output Language")}
+                  </label>
+                  <select
+                    value={outputLanguage}
+                    onChange={(e) => setOutputLanguage(e.target.value as OutputLanguage)}
+                    className="w-full rounded-xl border border-[#ECECF6] dark:border-[#2B2944] bg-white dark:bg-[#1B1A2E] px-3 py-2 text-xs font-semibold"
+                  >
+                    <option value="auto">
+                      {t("Ikuti Bahasa Materi (Default)", "Follow Material Language (Default)")}
+                    </option>
+                    <option value="id">Indonesia</option>
+                    <option value="en">English</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-bold text-slate-600 dark:text-slate-400 mb-1">
+                    {t("Instruksi Khusus", "Custom Instructions")}
                   </label>
                   <input
                     type="text"
                     value={customInstructions}
                     onChange={(e) => setCustomInstructions(e.target.value)}
-                    placeholder="Contoh: Fokus bab integral, buat soal hitungan..."
+                    placeholder={t(
+                      "Contoh: Fokus bab integral, buat soal hitungan...",
+                      "e.g., Focus on chapter 3, include calculation problems..."
+                    )}
                     className="w-full rounded-xl border border-[#ECECF6] dark:border-[#2B2944] bg-white dark:bg-[#1B1A2E] px-3 py-2 text-xs"
                   />
                   <div className="flex flex-wrap gap-1.5 mt-2">
@@ -1968,7 +2070,7 @@ export function QuizGeneratorView({
                 className="btn-pill-amber w-full h-12 inline-flex items-center justify-center gap-2 text-sm font-extrabold cursor-pointer"
               >
                 <Compass className="w-4 h-4" />
-                <span>Buat Peta Journey (Bertahap per Stage)</span>
+                <span>{t("Buat Peta Journey (Bertahap per Stage)", "Create Journey Map (Step-by-Step Stages)")}</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             ) : countMode === "all_material" ? (
@@ -1978,7 +2080,7 @@ export function QuizGeneratorView({
                 className="btn-pill-primary w-full h-12 inline-flex items-center justify-center gap-2 text-sm font-extrabold cursor-pointer"
               >
                 <Layers className="w-4 h-4" />
-                <span>Lanjut ke Review Blueprint (100% Materi)</span>
+                <span>{t("Lanjut ke Review Blueprint (100% Materi)", "Continue to Blueprint Review (100% Material)")}</span>
                 <ArrowRight className="w-4 h-4" />
               </button>
             ) : (
@@ -1988,7 +2090,7 @@ export function QuizGeneratorView({
                 className="btn-pill-primary w-full h-12 inline-flex items-center justify-center gap-2 text-sm font-extrabold cursor-pointer"
               >
                 <Sparkles className="w-4 h-4" />
-                <span>Generate {questionCount} Soal Sekarang</span>
+                <span>{t(`Generate ${questionCount} Soal Sekarang`, `Generate ${questionCount} Questions Now`)}</span>
               </button>
             )}
           </div>
@@ -2007,13 +2109,19 @@ export function QuizGeneratorView({
               <div className="space-y-1">
                 <h2 className="text-lg font-black text-slate-900 dark:text-white">
                   {creatingJourney
-                    ? "Menyusun Peta Journey & Stage..."
-                    : "Menganalisis 100% Materi..."}
+                    ? t("Menyusun Peta Journey & Stage...", "Building Journey Map & Stages...")
+                    : t("Menganalisis 100% Materi...", "Analyzing 100% of Material...")}
                 </h2>
                 <p className="text-xs sm:text-sm text-slate-500 dark:text-slate-400">
                   {creatingJourney
-                    ? "AI sedang memecah materimu menjadi Stage-stage berurutan lengkap dengan ringkasan inti materi & Boss Stage."
-                    : "AI sedang memetakan seluruh sub-topik dan poin kunci agar tidak ada yang terlewat."}
+                    ? t(
+                        "AI sedang memecah materimu menjadi Stage-stage berurutan lengkap dengan ringkasan inti materi & Boss Stage.",
+                        "AI is splitting your material into sequential Stages complete with summaries & a Boss Stage."
+                      )
+                    : t(
+                        "AI sedang memetakan seluruh sub-topik dan poin kunci agar tidak ada yang terlewat.",
+                        "AI is mapping all sub-topics and key points so nothing is missed."
+                      )}
                 </p>
                 {(() => {
                   const eta = getPlanningEta();
@@ -2021,16 +2129,16 @@ export function QuizGeneratorView({
                     <div className="pt-2 flex flex-col items-center gap-2.5">
                       <div className="inline-flex flex-wrap items-center justify-center gap-1.5 px-3 py-1.5 rounded-xl bg-[#F8F9FE] dark:bg-[#141326] border border-[#ECECF6] dark:border-[#2B2944] text-[11px] font-bold text-slate-600 dark:text-slate-300">
                         <Clock className="w-3.5 h-3.5 text-[#6949FF] dark:text-[#C4B5FF]" />
-                        <span>Berjalan {formatClock(elapsedSec)}</span>
+                        <span>{t("Berjalan", "Elapsed")} {formatClock(elapsedSec)}</span>
                         <span className="text-slate-400">·</span>
                         <span className="text-[#6949FF] dark:text-[#C4B5FF]">
                           {eta.remainingSec > 0
-                            ? `Estimasi sisa ${formatRemaining(eta.remainingSec)}`
-                            : "Hampir selesai..."}
+                            ? `${t("Estimasi sisa", "Est. left")} ${formatRemaining(eta.remainingSec)}`
+                            : t("Hampir selesai...", "Almost done...")}
                         </span>
                         {eta.hasHistory && (
                           <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
-                            (kecepatan riil)
+                            {t("(kecepatan riil)", "(actual speed)")}
                           </span>
                         )}
                       </div>
@@ -2040,7 +2148,7 @@ export function QuizGeneratorView({
                         className="inline-flex items-center gap-1.5 px-4 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold cursor-pointer transition"
                       >
                         <StopCircle className="w-3.5 h-3.5" />
-                        <span>Batalkan</span>
+                        <span>{t("Batalkan", "Cancel")}</span>
                       </button>
                     </div>
                   );
@@ -2063,7 +2171,8 @@ export function QuizGeneratorView({
                     </h3>
                     <p className="text-xs text-slate-500 dark:text-slate-400">
                       Batch {progress.batch}/{progress.total_batches} ·{" "}
-                      {progress.generated_so_far} / {progress.target_total} soal selesai
+                      {progress.generated_so_far} / {progress.target_total}{" "}
+                      {t("soal selesai", "questions done")}
                     </p>
                   </div>
                 </div>
@@ -2073,7 +2182,7 @@ export function QuizGeneratorView({
                   className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold cursor-pointer shrink-0"
                 >
                   <StopCircle className="w-4 h-4" />
-                  <span>Berhenti</span>
+                  <span>{t("Berhenti", "Stop")}</span>
                 </button>
               </div>
 
@@ -2101,17 +2210,17 @@ export function QuizGeneratorView({
                   <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-bold text-slate-600 dark:text-slate-300">
                     <div className="inline-flex items-center gap-1.5">
                       <Clock className="w-3.5 h-3.5 text-[#6949FF] dark:text-[#C4B5FF]" />
-                      <span>Berjalan {formatClock(elapsedSec)}</span>
+                      <span>{t("Berjalan", "Elapsed")} {formatClock(elapsedSec)}</span>
                     </div>
                     <div className="inline-flex items-center gap-1.5">
                       <span className="text-[#6949FF] dark:text-[#C4B5FF]">
                         {eta.remainingSec > 0
-                          ? `Estimasi sisa ${formatRemaining(eta.remainingSec)}`
-                          : "Hampir selesai..."}
+                          ? `${t("Estimasi sisa", "Est. left")} ${formatRemaining(eta.remainingSec)}`
+                          : t("Hampir selesai...", "Almost done...")}
                       </span>
                       {eta.calibrated && (
                         <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">
-                          (riil)
+                          {t("(riil)", "(live)")}
                         </span>
                       )}
                     </div>
@@ -2121,8 +2230,10 @@ export function QuizGeneratorView({
 
               {partialQuestions.length > 0 && (
                 <p className="text-xs font-semibold text-emerald-600 dark:text-emerald-400">
-                  ✓ {partialQuestions.length} soal sudah aman tersimpan di memori — jika kamu
-                  berhenti, kamu bisa melanjutkannya nanti atau langsung menyimpannya.
+                  {t(
+                    `✓ ${partialQuestions.length} soal sudah aman tersimpan di memori — jika kamu berhenti, kamu bisa melanjutkannya nanti atau langsung menyimpannya.`,
+                    `✓ ${partialQuestions.length} questions safely stored in memory — if you stop, you can resume later or save them right away.`
+                  )}
                 </p>
               )}
             </div>
@@ -2226,7 +2337,7 @@ export function QuizGeneratorView({
                   }}
                   className="btn-pill-soft px-5 py-2.5 text-xs font-extrabold cursor-pointer"
                 >
-                  ← Kembali ke Detail
+                  ← {t("Kembali ke Detail", "Back to Details")}
                 </button>
                 <button
                   type="button"
@@ -2234,7 +2345,7 @@ export function QuizGeneratorView({
                   className="btn-pill-primary inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-extrabold cursor-pointer"
                 >
                   <Sparkles className="w-4 h-4" />
-                  <span>Generate {blueprint.total_questions} Soal</span>
+                  <span>{t(`Generate ${blueprint.total_questions} Soal`, `Generate ${blueprint.total_questions} Questions`)}</span>
                 </button>
               </div>
             </div>
@@ -2249,7 +2360,7 @@ export function QuizGeneratorView({
                 className="btn-pill-soft inline-flex items-center gap-1.5 px-5 py-2.5 text-xs font-extrabold cursor-pointer"
               >
                 <ArrowLeft className="w-4 h-4" />
-                <span>Kembali ke Pengaturan Detail</span>
+                <span>{t("Kembali ke Pengaturan Detail", "Back to Detail Settings")}</span>
               </button>
             </div>
           )}
@@ -2280,21 +2391,16 @@ export function QuizGeneratorView({
 
             <div className="space-y-2">
               <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-300">
-                Materi Cukup Panjang
+                {t("Materi Cukup Panjang", "Long Material Detected")}
               </span>
               <h2 className="text-lg sm:text-xl font-black text-slate-900 dark:text-white leading-snug">
-                Disarankan pindah ke Mode Journey
+                {t("Disarankan pindah ke Mode Journey", "Journey Mode Recommended")}
               </h2>
               <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                Materimu berisi{" "}
-                <strong className="text-slate-900 dark:text-white">
-                  {parsedPages > 0 ? `${parsedPages} halaman` : ""}
-                  {parsedPages > 0 && charCount > 0 ? " & " : ""}
-                  {charCount.toLocaleString("id-ID")} karakter
-                </strong>{" "}
-                (melebihi batas ideal kuis tunggal {AUTO_JOURNEY_PAGE_LIMIT} halaman /{" "}
-                {AUTO_JOURNEY_CHAR_LIMIT.toLocaleString("id-ID")} karakter). Dengan{" "}
-                <strong>Mode Journey</strong>, materi otomatis dipecah jadi beberapa Stage bertahap agar lebih mudah dipahami.
+                {t(
+                  `Materimu berisi ${parsedPages > 0 ? `${parsedPages} halaman & ` : ""}${charCount.toLocaleString("id-ID")} karakter (melebihi batas ideal kuis tunggal ${AUTO_JOURNEY_PAGE_LIMIT} halaman / ${AUTO_JOURNEY_CHAR_LIMIT.toLocaleString("id-ID")} karakter). Dengan Mode Journey, materi otomatis dipecah jadi beberapa Stage bertahap agar lebih mudah dipahami.`,
+                  `Your material has ${parsedPages > 0 ? `${parsedPages} pages & ` : ""}${charCount.toLocaleString("en-US")} characters (exceeding the single-quiz sweet spot of ${AUTO_JOURNEY_PAGE_LIMIT} pages / ${AUTO_JOURNEY_CHAR_LIMIT.toLocaleString("en-US")} chars). Journey Mode splits it into progressive Stages for easier learning.`
+                )}
               </p>
             </div>
 
@@ -2309,7 +2415,7 @@ export function QuizGeneratorView({
                 className="btn-pill-amber w-full h-11 inline-flex items-center justify-center gap-2 text-sm font-extrabold cursor-pointer"
               >
                 <Compass className="w-4 h-4" />
-                <span>Ya, Gunakan Mode Journey</span>
+                <span>{t("Ya, Gunakan Mode Journey", "Yes, Use Journey Mode")}</span>
               </button>
               <button
                 type="button"
@@ -2319,7 +2425,7 @@ export function QuizGeneratorView({
                 }}
                 className="btn-pill-soft w-full h-11 inline-flex items-center justify-center gap-2 text-xs font-extrabold cursor-pointer"
               >
-                <span>Tetap Lanjut Mode Kuis</span>
+                <span>{t("Tetap Lanjut Mode Kuis", "Continue with Quiz Mode")}</span>
               </button>
             </div>
           </div>

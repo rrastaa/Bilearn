@@ -13,6 +13,7 @@ from app.models.schemas import (
     SourceSection,
 )
 from app.services.ai_engine import (
+    _build_language_rule,
     _call_llm_json,
     _process_raw_questions,
     _build_visual_instructions,
@@ -175,10 +176,12 @@ async def enrich_stage_metadata(
     settings: AppSettings,
 ) -> dict[str, Any]:
     """On-demand AI planning for a single lazy Journey stage when the user opens it."""
+    lang_rule = _build_language_rule(settings.output_language)
     system_prompt = (
         "Kamu adalah perancang kurikulum interaktif bergaya Duolingo. "
         "Analisis SELURUH isi bagian materi ini secara detail tanpa melewatkan konsep, "
-        "definisi, rumus, teorema, atau contoh penting, dan kembalikan HANYA JSON valid dalam Bahasa Indonesia."
+        "definisi, rumus, teorema, atau contoh penting, dan kembalikan HANYA JSON valid. "
+        f"{lang_rule}"
     )
     count_field_spec = (
         '\n  "question_count": 10,  // rekomendasi jumlah soal ideal (5-25) sesuai kepadatan materi'
@@ -232,10 +235,12 @@ async def plan_journey_stages(
     )
     n_regular = len(raw_chunks)
 
+    lang_rule = _build_language_rule(req.output_language or settings.output_language)
     system_prompt = (
         "Kamu adalah perancang kurikulum interaktif bergaya Duolingo. "
         "Analisis SELURUH isi setiap bagian materi secara detail tanpa melewatkan konsep, "
-        "definisi, rumus, teorema, atau contoh penting, dan kembalikan HANYA JSON valid dalam Bahasa Indonesia."
+        "definisi, rumus, teorema, atau contoh penting, dan kembalikan HANYA JSON valid. "
+        f"{lang_rule}"
     )
 
     auto_count = req.questions_per_stage <= 0
@@ -429,8 +434,10 @@ async def generate_questions_for_stage(
         else ""
     )
 
+    lang_rule = _build_language_rule(settings.output_language)
     system_prompt = (
         "Kamu adalah pembuat soal kuis interaktif ahli. Gunakan LaTeX ($...$ atau $$...$$) untuk rumus. "
+        f"{lang_rule} "
         "Kembalikan HANYA JSON valid."
     )
 
@@ -443,6 +450,7 @@ Inti Materi: {stage_summary}
 Poin Kunci: {kp_block}
 {boss_note}
 
+{lang_rule}
 {source_mode_rule}
 Tingkat kesulitan: {difficulty}.
 {qtype_rule}

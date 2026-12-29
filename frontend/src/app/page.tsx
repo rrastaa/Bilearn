@@ -70,6 +70,7 @@ import {
   recordTimingSample,
 } from "@/lib/etaEstimator";
 import { balanceQuestionsForPlay } from "@/lib/answerBalancer";
+import { useI18n } from "@/lib/i18n";
 import {
   clearPlaySession,
   listSavedPlaySessions,
@@ -127,9 +128,12 @@ const DEFAULT_SETTINGS: AppSettings = {
   custom_api_key: "",
   custom_base_url: "",
   ollama_base_url: "http://localhost:11434",
+  ui_language: "id",
+  output_language: "auto",
 };
 
 export default function HomePage() {
+  const { setLang, t } = useI18n();
   const [view, setView] = useState<ViewMode>("dashboard");
   const [authUser, setAuthUser] = useState<AuthUser | null>(null);
   const [authReady, setAuthReady] = useState(false);
@@ -643,6 +647,9 @@ export default function HomePage() {
     getSettings()
       .then((s) => {
         setSettings(s);
+        if (s.ui_language === "en" || s.ui_language === "id") {
+          setLang(s.ui_language);
+        }
         setPlayConfig({
           timer_seconds: s.timer_seconds,
           timer_mode: s.timer_mode || "per_question",
@@ -805,7 +812,7 @@ export default function HomePage() {
             <Zap className="w-6 h-6 fill-white animate-pulse" />
           </div>
           <span className="text-xs font-extrabold text-slate-500 dark:text-slate-400">
-            Memuat sesi Bilearn...
+            {t("Memuat sesi Bilearn...", "Loading Bilearn session...")}
           </span>
         </div>
       </div>
@@ -818,7 +825,10 @@ export default function HomePage() {
         initialMode={authUser?.is_guest ? "register" : "login"}
         subtitle={
           authUser?.is_guest
-            ? "Buat akun atau masuk dengan Google agar progres Mode Tamu milikmu tersimpan permanen."
+            ? t(
+                "Buat akun atau masuk dengan Google agar progres Mode Tamu milikmu tersimpan permanen.",
+                "Create an account or sign in with Google to permanently save your Guest Mode progress."
+              )
             : undefined
         }
         onCancelToGuest={
@@ -894,7 +904,7 @@ export default function HomePage() {
                 }`}
               >
                 <Sparkles className="w-4 h-4" />
-                <span>Buat</span>
+                <span>{t("Buat", "Create")}</span>
               </button>
 
               <div ref={desktopLibraryMenuRef} className="relative">
@@ -1025,7 +1035,7 @@ export default function HomePage() {
                     {(authUser?.display_name || "P")[0].toUpperCase()}
                   </span>
                 )}
-                <span>Akun</span>
+                <span>{t("Akun", "Account")}</span>
               </button>
             </div>
 
@@ -1033,7 +1043,11 @@ export default function HomePage() {
               type="button"
               onClick={toggleTheme}
               className="p-2 rounded-full border border-[#ECECF6] dark:border-[#2B2944] text-slate-600 dark:text-slate-300 hover:bg-[#6949FF]/10 hover:text-[#6949FF] transition cursor-pointer"
-              title={darkMode ? "Ganti ke Light Mode" : "Ganti ke Dark Mode"}
+              title={
+                darkMode
+                  ? t("Ganti ke Light Mode", "Switch to Light Mode")
+                  : t("Ganti ke Dark Mode", "Switch to Dark Mode")
+              }
             >
               {darkMode ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
@@ -1247,6 +1261,9 @@ export default function HomePage() {
             }
             onSettingsSaved={(next) => {
               setSettings(next);
+              if (next.ui_language === "en" || next.ui_language === "id") {
+                setLang(next.ui_language);
+              }
               setPlayConfig({
                 timer_seconds: next.timer_seconds,
                 timer_mode: next.timer_mode || "per_question",
@@ -1350,7 +1367,10 @@ export default function HomePage() {
                     <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0" />
                     <div className="min-w-0">
                       <div className="text-xs font-extrabold text-emerald-600 dark:text-emerald-400">
-                        Stage {bgStageGen.stage.stage_order} Siap Dimainkan!
+                        {t(
+                          `Stage ${bgStageGen.stage.stage_order} Siap Dimainkan!`,
+                          `Stage ${bgStageGen.stage.stage_order} Ready to Play!`
+                        )}
                       </div>
                       <div className="text-xs font-bold text-slate-700 dark:text-slate-200 truncate">
                         {bgStageGen.stage.title}
@@ -1370,13 +1390,13 @@ export default function HomePage() {
                       className="btn-pill-primary inline-flex items-center gap-1 px-3.5 py-1.5 text-xs font-extrabold cursor-pointer"
                     >
                       <Play className="w-3 h-3 fill-current" />
-                      <span>Main</span>
+                      <span>{t("Main", "Play")}</span>
                     </button>
                     <button
                       type="button"
                       onClick={() => setBgStageGen(null)}
                       className="p-1.5 rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
-                      title="Tutup"
+                      title={t("Tutup", "Close")}
                     >
                       <X className="w-4 h-4" />
                     </button>
@@ -1386,7 +1406,10 @@ export default function HomePage() {
                 <div className="pointer-events-auto w-full max-w-md rounded-2xl border border-rose-500/40 bg-white/95 dark:bg-[#1B1A2E]/95 backdrop-blur-md shadow-xl px-4 py-2.5 flex items-center justify-between gap-2.5">
                   <div className="min-w-0">
                     <div className="text-xs font-extrabold text-rose-600 dark:text-rose-400">
-                      Gagal Siapkan Stage {bgStageGen.stage.stage_order}
+                      {t(
+                        `Gagal Siapkan Stage ${bgStageGen.stage.stage_order}`,
+                        `Failed to Prepare Stage ${bgStageGen.stage.stage_order}`
+                      )}
                     </div>
                     <div className="text-[11px] text-slate-600 dark:text-slate-300 truncate">
                       {bgStageGen.error}
@@ -1398,7 +1421,7 @@ export default function HomePage() {
                       onClick={() => handleLaunchStageInBg(bgStageGen.journey, bgStageGen.stage)}
                       className="px-3 py-1.5 rounded-xl bg-[#6949FF] hover:bg-[#7A5BFF] text-white text-xs font-extrabold cursor-pointer"
                     >
-                      Coba Lagi
+                      {t("Coba Lagi", "Retry")}
                     </button>
                     <button
                       type="button"
@@ -1422,13 +1445,16 @@ export default function HomePage() {
                     <Loader2 className="w-4 h-4 animate-spin text-[#6949FF] shrink-0" />
                     <div className="min-w-0">
                       <div className="text-xs font-extrabold text-[#6949FF] dark:text-[#C4B5FF] truncate">
-                        Menyiapkan Stage {bgStageGen.stage.stage_order}
+                        {t(
+                          `Menyiapkan Stage ${bgStageGen.stage.stage_order}`,
+                          `Preparing Stage ${bgStageGen.stage.stage_order}`
+                        )}
                       </div>
                       <div className="text-[11px] font-bold text-slate-500 dark:text-slate-400 truncate">
                         {formatEtaClock(bgStageGen.elapsedSec)} ·{" "}
                         {eta.remainingSec > 0
                           ? formatEtaRemaining(eta.remainingSec)
-                          : "Hampir selesai..."}
+                          : t("Hampir selesai...", "Almost done...")}
                         {bgStageGen.attemptInfo ? ` · ${bgStageGen.attemptInfo}` : ""}
                       </div>
                     </div>
@@ -1438,7 +1464,7 @@ export default function HomePage() {
                     onClick={handleCancelStageGen}
                     className="px-3 py-1.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-[11px] font-extrabold shrink-0 cursor-pointer"
                   >
-                    Batalkan
+                    {t("Batalkan", "Cancel")}
                   </button>
                 </div>
               )}
@@ -1455,7 +1481,7 @@ export default function HomePage() {
                 <CheckCircle2 className="w-5 h-5 text-emerald-500 shrink-0" />
                 <div className="min-w-0">
                   <div className="text-xs font-extrabold text-emerald-600 dark:text-emerald-400">
-                    Kuis Siap Dimainkan!
+                    {t("Kuis Siap Dimainkan!", "Quiz Ready to Play!")}
                   </div>
                   <div className="text-xs font-bold text-slate-700 dark:text-slate-200 truncate">
                     {readyQuiz.quiz.title}
@@ -1479,13 +1505,13 @@ export default function HomePage() {
                   className="btn-pill-primary inline-flex items-center gap-1 px-3.5 py-1.5 text-xs font-extrabold cursor-pointer"
                 >
                   <Play className="w-3 h-3 fill-current" />
-                  <span>Main</span>
+                  <span>{t("Main", "Play")}</span>
                 </button>
                 <button
                   type="button"
                   onClick={() => setReadyQuiz(null)}
                   className="p-1.5 rounded-full text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 cursor-pointer"
-                  title="Tutup"
+                  title={t("Tutup", "Close")}
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -1505,7 +1531,7 @@ export default function HomePage() {
                 <Loader2 className="w-4 h-4 animate-spin shrink-0" />
               )}
               <span>{bgGenStatus.label}</span>
-              <span className="text-[11px] opacity-75 underline">Lihat →</span>
+              <span className="text-[11px] opacity-75 underline">{t("Lihat →", "View →")}</span>
             </button>
           )}
         </div>
@@ -1653,7 +1679,7 @@ export default function HomePage() {
                           : "max-h-4 opacity-100 translate-y-0 mt-1"
                       }`}
                     >
-                      Beranda
+                      {t("Beranda", "Home")}
                     </span>
                   </button>
 
@@ -1697,7 +1723,7 @@ export default function HomePage() {
                       type="button"
                       data-no-sfx
                       onClick={resumeCreateView}
-                      aria-label="Buat Baru"
+                      aria-label={t("Buat Baru", "Create New")}
                       className={`-mt-6 w-14 h-14 rounded-full bg-[#6949FF] hover:bg-[#775AFF] text-white flex items-center justify-center shadow-[0_6px_18px_rgba(105,73,255,0.5)] border-4 border-[#F8F9FE] dark:border-[#121121] active:scale-95 transition cursor-pointer ${
                         !libraryMenuOpen && view === "create" ? "ring-2 ring-[#9D85FF] scale-105" : ""
                       }`}
@@ -1788,7 +1814,7 @@ export default function HomePage() {
                           : "max-h-4 opacity-100 translate-y-0 mt-1"
                       }`}
                     >
-                      Akun
+                      {t("Akun", "Account")}
                     </span>
                   </button>
                 </>
@@ -1817,14 +1843,14 @@ export default function HomePage() {
           >
             <div className="space-y-1">
               <span className="inline-flex items-center gap-1.5 text-[11px] font-extrabold uppercase tracking-wider px-2.5 py-1 rounded-full bg-[#6949FF]/15 text-[#6949FF] dark:text-[#C4B5FF]">
-                Materi Dibagikan oleh {sharedPreview.owner_name}
+                {t(`Materi Dibagikan oleh ${sharedPreview.owner_name}`, `Shared by ${sharedPreview.owner_name}`)}
               </span>
               <h3 className="text-lg font-black text-slate-900 dark:text-white leading-snug pt-1">
                 {sharedPreview.quiz.title}
               </h3>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                {sharedPreview.quiz.questions.length} Soal ·{" "}
-                {sharedPreview.quiz.source_summary || "Siap dipelajari atau dimainkan"}
+                {sharedPreview.quiz.questions.length} {t("Soal", "Questions")} ·{" "}
+                {sharedPreview.quiz.source_summary || t("Siap dipelajari atau dimainkan", "Ready to study or play")}
               </p>
             </div>
 
@@ -1849,7 +1875,9 @@ export default function HomePage() {
                 }}
                 className="btn-pill-primary flex-1 h-11 inline-flex items-center justify-center gap-1.5 text-xs font-extrabold cursor-pointer disabled:opacity-60"
               >
-                {importingShared ? "Menyimpan..." : "Simpan ke Library & Buka"}
+                {importingShared
+                  ? t("Menyimpan...", "Saving...")
+                  : t("Simpan ke Library & Buka", "Save to Library & Open")}
               </button>
               <button
                 type="button"
@@ -1863,7 +1891,7 @@ export default function HomePage() {
                 }}
                 className="btn-pill-soft h-11 px-4 text-xs font-extrabold cursor-pointer"
               >
-                Main Langsung
+                {t("Main Langsung", "Play Now")}
               </button>
             </div>
           </div>
@@ -1883,10 +1911,13 @@ export default function HomePage() {
             </div>
             <div className="space-y-1.5">
               <h3 className="text-lg font-black text-slate-900 dark:text-white">
-                Ada yang Login di Akunmu
+                {t("Ada yang Login di Akunmu", "Signed In Elsewhere")}
               </h3>
               <p className="text-xs sm:text-sm text-slate-600 dark:text-slate-300 leading-relaxed">
-                Akun ini baru saja digunakan untuk masuk di perangkat atau browser lain, sehingga sesi ini otomatis keluar.
+                {t(
+                  "Akun ini baru saja digunakan untuk masuk di perangkat atau browser lain, sehingga sesi ini otomatis keluar.",
+                  "This account was just used to sign in on another device or browser, so this session was automatically signed out."
+                )}
               </p>
             </div>
             <button
@@ -1894,7 +1925,7 @@ export default function HomePage() {
               onClick={() => setSessionReplacedOpen(false)}
               className="btn-pill-primary w-full h-11 text-sm font-extrabold cursor-pointer"
             >
-              Oke, Mengerti
+              {t("Oke, Mengerti", "Got It")}
             </button>
           </div>
         </div>

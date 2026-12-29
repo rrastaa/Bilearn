@@ -35,6 +35,7 @@ import {
   parseAvatarConfig,
   type AvatarConfig,
 } from "./AvatarBuilder";
+import { useI18n } from "@/lib/i18n";
 import {
   acceptFriendRequest,
   addFriend,
@@ -85,6 +86,7 @@ export function AccountView({
   onOpenImportedQuiz,
   onSwitchToAuth,
 }: AccountViewProps) {
+  const { lang, t } = useI18n();
   const [avatarConfig, setAvatarConfig] = useState<AvatarConfig>(DEFAULT_AVATAR);
   const [friends, setFriends] = useState<FriendItem[]>([]);
   const [incoming, setIncoming] = useState<FriendRequestItem[]>([]);
@@ -300,12 +302,12 @@ export function AccountView({
 
   const providerBadge =
     user.provider === "google"
-      ? { label: "Akun Google", cls: "bg-white/20 text-white" }
+      ? { label: t("Akun Google", "Google Account"), cls: "bg-white/20 text-white" }
       : user.provider === "apple"
-        ? { label: "Akun Apple", cls: "bg-white/20 text-white" }
+        ? { label: t("Akun Apple", "Apple Account"), cls: "bg-white/20 text-white" }
         : user.is_guest
-          ? { label: "Mode Tamu", cls: "bg-amber-400/25 text-amber-100" }
-          : { label: "Akun Bilearn", cls: "bg-white/20 text-white" };
+          ? { label: t("Mode Tamu", "Guest Mode"), cls: "bg-amber-400/25 text-amber-100" }
+          : { label: t("Akun Bilearn", "Bilearn Account"), cls: "bg-white/20 text-white" };
 
   const dailyGoal = settings.daily_goal_questions ?? 10;
   const todayAnswered = stats?.today_questions_answered ?? 0;
@@ -316,29 +318,29 @@ export function AccountView({
 
   const achievements = [
     {
-      title: "Pemula Rajin",
-      desc: "Buat minimal 1 kuis",
+      title: t("Pemula Rajin", "Quick Starter"),
+      desc: t("Buat minimal 1 kuis", "Create at least 1 quiz"),
       unlocked: (stats?.total_quizzes ?? 0) >= 1,
       Icon: BookOpen,
       color: "text-[#6949FF] bg-[#6949FF]/15",
     },
     {
-      title: "Api Konsisten",
-      desc: "Capai streak 3 hari",
+      title: t("Api Konsisten", "Steady Flame"),
+      desc: t("Capai streak 3 hari", "Reach a 3-day streak"),
       unlocked: (stats?.daily_streak ?? 0) >= 3,
       Icon: Flame,
       color: "text-amber-500 bg-amber-500/15",
     },
     {
-      title: "Akurasi Tajam",
-      desc: "Rata-rata akurasi ≥ 85%",
+      title: t("Akurasi Tajam", "Sharp Accuracy"),
+      desc: t("Rata-rata akurasi ≥ 85%", "Average accuracy ≥ 85%"),
       unlocked: (stats?.average_accuracy ?? 0) >= 85 && (stats?.total_attempts ?? 0) > 0,
       Icon: Zap,
       color: "text-emerald-500 bg-emerald-500/15",
     },
     {
-      title: "Penakluk Journey",
-      desc: "Selesaikan 1 Journey",
+      title: t("Penakluk Journey", "Journey Conqueror"),
+      desc: t("Selesaikan 1 Journey", "Complete 1 Journey"),
       unlocked: completedJourneys >= 1,
       Icon: Compass,
       color: "text-rose-500 bg-rose-500/15",
@@ -362,10 +364,14 @@ export function AccountView({
             type="button"
             onClick={onOpenSettings}
             className="inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full bg-black/20 hover:bg-black/30 backdrop-blur-sm text-white text-xs font-extrabold transition cursor-pointer"
-            title={user.is_guest ? "Pengaturan & Daftar Akun" : "Ubah Profil, Pengaturan, atau Keluar"}
+            title={
+              user.is_guest
+                ? t("Pengaturan & Daftar Akun", "Settings & Create Account")
+                : t("Ubah Profil, Pengaturan, atau Keluar", "Edit Profile, Settings, or Log Out")
+            }
           >
             <SettingsIcon className="w-3.5 h-3.5" />
-            <span>Settings</span>
+            <span>{t("Pengaturan", "Settings")}</span>
           </button>
 
         </div>
@@ -375,7 +381,7 @@ export function AccountView({
             type="button"
             onClick={onOpenAvatarStudio}
             className="relative group cursor-pointer"
-            title="Kustom Monster Avatar"
+            title={t("Kustom Monster Avatar", "Customize Monster Avatar")}
           >
             <div className="p-1.5 rounded-[34px] bg-white dark:bg-[#1B1A2E] shadow-xl">
               <AvatarCharacter config={avatarConfig} size={120} />
@@ -395,7 +401,7 @@ export function AccountView({
             </p>
           ) : (
             <p className="text-xs font-bold text-[#6949FF] dark:text-[#C4B5FF]">
-              Mode Tamu
+              {t("Mode Tamu", "Guest Mode")}
             </p>
           )}
 
@@ -409,10 +415,13 @@ export function AccountView({
           <div className="space-y-1">
             <div className="inline-flex items-center gap-1.5 text-xs font-extrabold text-amber-600 dark:text-amber-300">
               <Sparkles className="w-4 h-4" />
-              <span>Sedang Menggunakan Mode Tamu</span>
+              <span>{t("Sedang Menggunakan Mode Tamu", "Using Guest Mode")}</span>
             </div>
             <p className="text-xs text-slate-600 dark:text-slate-300 leading-relaxed">
-              Daftarkan akun agar kuis, monster avatar, dan daftar temanmu aman tersimpan.
+              {t(
+                "Daftarkan akun agar kuis, monster avatar, dan daftar temanmu aman tersimpan.",
+                "Register an account to keep your quizzes, monster avatar, and friends list safe."
+              )}
             </p>
           </div>
           <button
@@ -421,7 +430,7 @@ export function AccountView({
             className="btn-pill-amber shrink-0 px-4 py-2.5 text-xs font-extrabold inline-flex items-center justify-center gap-1.5 cursor-pointer"
           >
             <UserPlus className="w-4 h-4" />
-            <span>Masuk / Daftar</span>
+            <span>{t("Masuk / Daftar", "Sign In / Register")}</span>
           </button>
         </div>
       )}
@@ -434,24 +443,24 @@ export function AccountView({
             <span>Streak</span>
           </div>
           <div className="text-xl font-black text-slate-900 dark:text-white">
-            {stats?.daily_streak ?? 0} Hari
+            {stats?.daily_streak ?? 0} {t("Hari", "Days")}
           </div>
         </div>
 
         <div className="card-surface rounded-2xl p-4 space-y-1">
           <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-500 dark:text-slate-400">
             <Zap className="w-3.5 h-3.5 text-[#6949FF]" />
-            <span>Dijawab</span>
+            <span>{t("Dijawab", "Answered")}</span>
           </div>
           <div className="text-xl font-black text-slate-900 dark:text-white">
-            {(stats?.total_questions_answered ?? 0).toLocaleString("id-ID")}
+            {(stats?.total_questions_answered ?? 0).toLocaleString(lang === "en" ? "en-US" : "id-ID")}
           </div>
         </div>
 
         <div className="card-surface rounded-2xl p-4 space-y-1">
           <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-500 dark:text-slate-400">
             <Target className="w-3.5 h-3.5 text-emerald-500" />
-            <span>Akurasi</span>
+            <span>{t("Akurasi", "Accuracy")}</span>
           </div>
           <div className="text-xl font-black text-slate-900 dark:text-white">
             {stats?.average_accuracy ?? 0}%
@@ -461,10 +470,10 @@ export function AccountView({
         <div className="card-surface rounded-2xl p-4 space-y-1">
           <div className="flex items-center gap-1.5 text-[11px] font-bold text-slate-500 dark:text-slate-400">
             <Trophy className="w-3.5 h-3.5 text-amber-400" />
-            <span>Skor Terbaik</span>
+            <span>{t("Skor Terbaik", "Best Score")}</span>
           </div>
           <div className="text-xl font-black text-slate-900 dark:text-white">
-            {(stats?.highest_score ?? 0).toLocaleString("id-ID")}
+            {(stats?.highest_score ?? 0).toLocaleString(lang === "en" ? "en-US" : "id-ID")}
           </div>
         </div>
       </div>
@@ -474,10 +483,10 @@ export function AccountView({
         <div className="flex items-center justify-between text-xs font-extrabold">
           <span className="text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
             <Target className="w-4 h-4 text-[#6949FF]" />
-            Target Belajar Hari Ini
+            {t("Target Belajar Hari Ini", "Today's Learning Goal")}
           </span>
           <span className="text-[#6949FF] dark:text-[#C4B5FF]">
-            {todayAnswered} / {dailyGoal} soal ({dailyPct}%)
+            {todayAnswered} / {dailyGoal} {t("soal", "questions")} ({dailyPct}%)
           </span>
         </div>
         <div className="h-2.5 w-full rounded-full bg-slate-200 dark:bg-[#2B2944] overflow-hidden">
@@ -492,7 +501,7 @@ export function AccountView({
       <div className="card-surface rounded-3xl p-5 space-y-3.5">
         <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
           <Award className="w-4 h-4 text-amber-500" />
-          <span>Pencapaian</span>
+          <span>{t("Pencapaian", "Achievements")}</span>
         </h3>
         <div className="grid grid-cols-2 gap-2.5">
           {achievements.map((ach) => (
@@ -524,7 +533,7 @@ export function AccountView({
         <div className="flex items-center justify-between gap-2">
           <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
             <Users className="w-4 h-4 text-[#6949FF]" />
-            <span>Teman ({friends.length})</span>
+            <span>{t("Teman", "Friends")} ({friends.length})</span>
           </h3>
           {!user.is_guest && (
             <button
@@ -539,7 +548,7 @@ export function AccountView({
               className="btn-pill-primary px-3.5 py-1.5 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <Plus className="w-3.5 h-3.5" />
-              <span>Tambah</span>
+              <span>{t("Tambah", "Add")}</span>
             </button>
           )}
         </div>
@@ -547,7 +556,7 @@ export function AccountView({
         {user.is_guest ? (
           <div className="rounded-2xl border border-dashed border-[#6949FF]/35 bg-[#6949FF]/5 dark:bg-[#6949FF]/10 p-4 text-center space-y-2.5">
             <p className="text-xs font-bold text-slate-700 dark:text-slate-200">
-              Login untuk menambah teman
+              {t("Login untuk menambah teman", "Sign in to add friends")}
             </p>
             <button
               type="button"
@@ -555,7 +564,7 @@ export function AccountView({
               className="btn-pill-primary px-4 py-1.5 text-xs font-extrabold inline-flex items-center gap-1.5 cursor-pointer"
             >
               <LogIn className="w-3.5 h-3.5" />
-              <span>Login / Daftar</span>
+              <span>{t("Login / Daftar", "Sign In / Register")}</span>
             </button>
           </div>
         ) : (
@@ -564,7 +573,7 @@ export function AccountView({
               <div className="space-y-1.5">
                 <div className="text-[11px] font-extrabold uppercase tracking-wider text-slate-400 flex items-center gap-1">
                   <Clock className="w-3 h-3" />
-                  <span>Menunggu Persetujuan ({outgoing.length})</span>
+                  <span>{t("Menunggu Persetujuan", "Pending Approval")} ({outgoing.length})</span>
                 </div>
                 {outgoing.map((req) => (
                   <div
@@ -582,7 +591,7 @@ export function AccountView({
                       onClick={() => handleReject(req.request_id)}
                       className="text-[11px] font-bold text-slate-400 hover:text-rose-500 cursor-pointer shrink-0"
                     >
-                      Batalkan
+                      {t("Batalkan", "Cancel")}
                     </button>
                   </div>
                 ))}
@@ -591,7 +600,10 @@ export function AccountView({
 
             {friends.length === 0 ? (
               <p className="text-xs text-slate-500 dark:text-slate-400 text-center py-2">
-                Belum ada teman. Tekan tombol <strong>+ Tambah</strong> untuk mencari teman!
+                {t(
+                  "Belum ada teman. Tekan tombol + Tambah untuk mencari teman!",
+                  "No friends yet. Tap + Add to find friends!"
+                )}
               </p>
             ) : (
               <div className="space-y-2">
@@ -636,7 +648,7 @@ export function AccountView({
               <div className="pt-3 border-t border-[#ECECF6] dark:border-[#2B2944] space-y-2">
                 <div className="text-xs font-extrabold text-slate-700 dark:text-slate-200 flex items-center gap-1.5">
                   <Inbox className="w-3.5 h-3.5 text-amber-500" />
-                  <span>Materi Dikirim Teman ({inbox.length})</span>
+                  <span>{t("Materi Dikirim Teman", "Shared by Friends")} ({inbox.length})</span>
                 </div>
                 {inbox.map((item) => (
                   <div
@@ -648,7 +660,8 @@ export function AccountView({
                         {item.quiz_title}
                       </div>
                       <div className="text-[10px] text-slate-500 dark:text-slate-400">
-                        Dari {item.sender_name} · {item.question_count} soal
+                        {t(`Dari ${item.sender_name}`, `From ${item.sender_name}`)} · {item.question_count}{" "}
+                        {t("soal", "questions")}
                       </div>
                     </div>
                     <button
@@ -657,7 +670,7 @@ export function AccountView({
                       onClick={() => handleImportFromInbox(item.share_code)}
                       className="btn-pill-primary px-3 py-1.5 text-[11px] font-extrabold shrink-0 cursor-pointer disabled:opacity-50"
                     >
-                      {importingCode === item.share_code ? "Memuat..." : "Buka"}
+                      {importingCode === item.share_code ? t("Memuat...", "Loading...") : t("Buka", "Open")}
                     </button>
                   </div>
                 ))}
@@ -674,11 +687,11 @@ export function AccountView({
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-sm font-black text-slate-900 dark:text-white flex items-center gap-2">
               <UserPlus className="w-4 h-4 text-amber-500" />
-              <span>Ajakan Pertemanan</span>
+              <span>{t("Ajakan Pertemanan", "Friend Requests")}</span>
             </h3>
 
             <span className="px-2.5 py-0.5 rounded-full bg-amber-500 text-slate-950 text-[11px] font-black">
-              {incoming.length} Baru
+              {incoming.length} {t("Baru", "New")}
             </span>
           </div>
 
@@ -704,7 +717,8 @@ export function AccountView({
                         {req.display_name}
                       </div>
                       <div className="text-[10px] text-slate-500 dark:text-slate-400 truncate">
-                        {req.username ? `@${req.username} · ` : ""}Ingin berteman
+                        {req.username ? `@${req.username} · ` : ""}
+                        {t("Ingin berteman", "Wants to be friends")}
                       </div>
                     </div>
                   </div>
@@ -715,7 +729,7 @@ export function AccountView({
                       onClick={() => handleAccept(req.request_id)}
                       className="px-3 py-1.5 rounded-full bg-emerald-500 hover:bg-emerald-600 text-white text-[11px] font-extrabold cursor-pointer"
                     >
-                      Terima
+                      {t("Terima", "Accept")}
                     </button>
 
                     <button
@@ -723,7 +737,7 @@ export function AccountView({
                       onClick={() => handleReject(req.request_id)}
                       className="px-3 py-1.5 rounded-full bg-slate-200 dark:bg-[#2B2944] text-slate-700 dark:text-slate-200 text-[11px] font-extrabold cursor-pointer"
                     >
-                      Tolak
+                      {t("Tolak", "Decline")}
                     </button>
                   </div>
                 </div>
@@ -753,10 +767,13 @@ export function AccountView({
                 </div>
                 <div>
                   <h3 className="text-base font-black text-slate-900 dark:text-white">
-                    Tambah Teman
+                    {t("Tambah Teman", "Add Friend")}
                   </h3>
                   <p className="text-[11px] text-slate-500 dark:text-slate-400">
-                    Cari pakai nama panggilan atau @username unik
+                    {t(
+                      "Cari pakai nama panggilan atau @username unik",
+                      "Search by display name or unique @username"
+                    )}
                   </p>
                 </div>
               </div>
@@ -773,7 +790,7 @@ export function AccountView({
             <div className="rounded-2xl border border-[#ECECF6] dark:border-[#2B2944] bg-[#F8F9FE] dark:bg-[#141326] p-3 flex items-center justify-between gap-2">
               <div className="min-w-0">
                 <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
-                  Username Kamu
+                  {t("Username Kamu", "Your Username")}
                 </div>
                 <div className="text-xs font-black text-[#6949FF] dark:text-[#C4B5FF] truncate">
                   @{myUsername.replace(/^@/, "")}
@@ -789,7 +806,7 @@ export function AccountView({
                 ) : (
                   <Copy className="w-3.5 h-3.5" />
                 )}
-                <span>{copiedUsername ? "Disalin!" : "Salin Username"}</span>
+                <span>{copiedUsername ? t("Disalin!", "Copied!") : t("Salin Username", "Copy Username")}</span>
               </button>
             </div>
 
@@ -803,7 +820,10 @@ export function AccountView({
                 autoComplete="off"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Ketik nama atau @username (min. 2 huruf)..."
+                placeholder={t(
+                  "Ketik nama atau @username (min. 2 huruf)...",
+                  "Type name or @username (min. 2 chars)..."
+                )}
                 className="w-full rounded-2xl border border-[#ECECF6] dark:border-[#2B2944] bg-[#F8F9FE] dark:bg-[#141326] pl-10 pr-4 py-2.5 text-xs font-semibold focus:outline-none focus:ring-2 focus:ring-[#6949FF]/60"
               />
             </div>
@@ -826,15 +846,21 @@ export function AccountView({
               {searching ? (
                 <div className="py-6 flex items-center justify-center gap-2 text-xs font-bold text-slate-500">
                   <Loader2 className="w-4 h-4 animate-spin text-[#6949FF]" />
-                  <span>Mencari pengguna...</span>
+                  <span>{t("Mencari pengguna...", "Searching users...")}</span>
                 </div>
               ) : searchQuery.trim().length < 2 ? (
                 <p className="text-xs text-slate-400 text-center py-6">
-                  Ketik minimal 2 karakter untuk mencari teman.
+                  {t(
+                    "Ketik minimal 2 karakter untuk mencari teman.",
+                    "Type at least 2 characters to search for friends."
+                  )}
                 </p>
               ) : searchResults.length === 0 ? (
                 <p className="text-xs text-slate-400 text-center py-6">
-                  Tidak ada pengguna yang cocok dengan &ldquo;{searchQuery}&rdquo;.
+                  {t(
+                    `Tidak ada pengguna yang cocok dengan "${searchQuery}".`,
+                    `No users matching "${searchQuery}".`
+                  )}
                 </p>
               ) : (
                 searchResults.map((u) => {
@@ -857,11 +883,11 @@ export function AccountView({
                       </div>
                       {u.relation === "accepted" ? (
                         <span className="px-3 py-1 rounded-full bg-emerald-500/15 text-emerald-600 dark:text-emerald-300 text-[11px] font-extrabold shrink-0">
-                          Teman
+                          {t("Teman", "Friend")}
                         </span>
                       ) : u.relation === "pending_out" ? (
                         <span className="px-3 py-1 rounded-full bg-amber-500/15 text-amber-600 dark:text-amber-300 text-[11px] font-extrabold shrink-0">
-                          Menunggu
+                          {t("Menunggu", "Pending")}
                         </span>
                       ) : (
                         <button
@@ -873,8 +899,8 @@ export function AccountView({
                           {sendingToId === u.id
                             ? "..."
                             : u.relation === "pending_in"
-                              ? "Terima"
-                              : "Tambah"}
+                              ? t("Terima", "Accept")
+                              : t("Tambah", "Add")}
                         </button>
                       )}
                     </div>
@@ -903,7 +929,7 @@ export function AccountView({
             {loadingProfile ? (
               <div className="p-10 flex items-center justify-center gap-2 text-xs font-bold text-slate-500">
                 <Loader2 className="w-5 h-5 animate-spin text-[#6949FF]" />
-                <span>Memuat profil teman...</span>
+                <span>{t("Memuat profil teman...", "Loading friend profile...")}</span>
               </div>
             ) : friendProfile ? (
               <>
@@ -953,15 +979,15 @@ export function AccountView({
                       </div>
                     </div>
                     <div className="rounded-2xl bg-[#F8F9FE] dark:bg-[#141326] p-2.5 border border-[#ECECF6] dark:border-[#2B2944]">
-                      <div className="text-[10px] font-bold text-slate-400">Akurasi</div>
+                      <div className="text-[10px] font-bold text-slate-400">{t("Akurasi", "Accuracy")}</div>
                       <div className="text-sm font-black text-emerald-500">
                         {friendProfile.stats.average_accuracy}%
                       </div>
                     </div>
                     <div className="rounded-2xl bg-[#F8F9FE] dark:bg-[#141326] p-2.5 border border-[#ECECF6] dark:border-[#2B2944]">
-                      <div className="text-[10px] font-bold text-slate-400">Skor Top</div>
+                      <div className="text-[10px] font-bold text-slate-400">{t("Skor Top", "Top Score")}</div>
                       <div className="text-sm font-black text-[#6949FF]">
-                        {friendProfile.stats.highest_score.toLocaleString("id-ID")}
+                        {friendProfile.stats.highest_score.toLocaleString(lang === "en" ? "en-US" : "id-ID")}
                       </div>
                     </div>
                   </div>
@@ -969,11 +995,14 @@ export function AccountView({
                   {/* Friend's Shared Quizzes (Only quizzes shared with current user) */}
                   <div className="space-y-2">
                     <div className="text-xs font-extrabold text-slate-700 dark:text-slate-200">
-                      Materi yang Dibagikan ke Kamu ({friendProfile.quizzes.length})
+                      {t("Materi yang Dibagikan ke Kamu", "Materials Shared With You")} ({friendProfile.quizzes.length})
                     </div>
                     {friendProfile.quizzes.length === 0 ? (
                       <p className="text-xs text-slate-500 dark:text-slate-400 py-2 text-center">
-                        Teman ini belum membagikan materi ke kamu.
+                        {t(
+                          "Teman ini belum membagikan materi ke kamu.",
+                          "This friend hasn't shared any materials with you yet."
+                        )}
                       </p>
                     ) : (
                       <div className="space-y-2">
@@ -987,7 +1016,7 @@ export function AccountView({
                                 {q.title}
                               </div>
                               <div className="text-[10px] text-slate-500 dark:text-slate-400">
-                                {q.question_count} soal · {q.difficulty}
+                                {q.question_count} {t("soal", "questions")} · {q.difficulty}
                               </div>
                             </div>
                             <button
@@ -997,7 +1026,7 @@ export function AccountView({
                               className="btn-pill-primary px-3 py-1.5 text-[11px] font-extrabold inline-flex items-center gap-1 shrink-0 cursor-pointer disabled:opacity-50"
                             >
                               <Plus className="w-3 h-3" />
-                              <span>{cloningQuizId === q.id ? "..." : "Ambil"}</span>
+                              <span>{cloningQuizId === q.id ? "..." : t("Ambil", "Import")}</span>
                             </button>
                           </div>
                         ))}

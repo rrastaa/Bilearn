@@ -17,6 +17,7 @@ import { MathText } from "./MathText";
 import { QuizCoverIcon } from "./QuizCoverIcon";
 import { hasQuestionVisual, QuestionVisual } from "./QuestionVisual";
 import { getQuiz } from "@/lib/api";
+import { useI18n } from "@/lib/i18n";
 import { getQuizCover } from "@/lib/quizCover";
 import type { QuizQuestion, QuizSet, QuizSetSummary } from "@/lib/types";
 
@@ -64,6 +65,7 @@ export function FlashcardView({
   loading,
   onCreateNew,
 }: FlashcardViewProps) {
+  const { t } = useI18n();
   const [selectedQuiz, setSelectedQuiz] = useState<QuizSet | null>(null);
   const [loadingDeck, setLoadingDeck] = useState(false);
 
@@ -209,10 +211,13 @@ export function FlashcardView({
           <div>
             <h1 className="text-2xl font-black text-slate-900 dark:text-white flex items-center gap-2">
              
-              <span>Flashcard Hafalan</span>
+              <span>{t("Flashcard Hafalan", "Study Flashcards")}</span>
             </h1>
             <p className="text-sm text-slate-500 dark:text-slate-400">
-              Pilih kuis dari Library untuk langsung berubah menjadi deck kartu balik santai — tanpa biaya AI tambahan.
+              {t(
+                "Pilih kuis dari Library untuk langsung berubah menjadi deck kartu balik santai — tanpa biaya AI tambahan.",
+                "Pick any quiz from your Library to turn it into a flip-card deck — no extra AI tokens needed."
+              )}
             </p>
           </div>
           <button
@@ -221,19 +226,24 @@ export function FlashcardView({
             className="w-full md:w-fit justify-center btn-pill-primary inline-flex items-center gap-2 px-5 py-2.5 text-sm font-extrabold cursor-pointer"
           >
             <Plus className="w-4 h-4 stroke-[2.75]" />
-            <span>Buat Kuis Baru</span>
+            <span>{t("Buat Kuis Baru", "Create New Quiz")}</span>
           </button>
         </div>
 
         {loading || loadingDeck ? (
           <div className="text-center py-12 text-sm text-slate-500 dark:text-slate-400">
-            {loadingDeck ? "Menyiapkan kartu flashcard..." : "Memuat daftar deck..."}
+            {loadingDeck
+              ? t("Menyiapkan kartu flashcard...", "Preparing flashcards...")
+              : t("Memuat daftar deck...", "Loading decks...")}
           </div>
         ) : quizzes.length === 0 ? (
           <div className="card-surface rounded-3xl border-dashed p-12 text-center space-y-3">
             <Sparkles className="w-10 h-10 mx-auto text-[#6949FF]" />
             <p className="text-sm text-slate-500 dark:text-slate-400">
-              Belum ada kuis untuk dijadikan Flashcard. Buat satu kuis dulu dari catatan atau PDF-mu!
+              {t(
+                "Belum ada kuis untuk dijadikan Flashcard. Buat satu kuis dulu dari catatan atau PDF-mu!",
+                "No quizzes yet to turn into Flashcards. Create one from your notes or PDF first!"
+              )}
             </p>
             <button
               type="button"
@@ -241,7 +251,7 @@ export function FlashcardView({
               className="btn-pill-primary inline-flex items-center gap-2 px-5 py-2.5 text-xs font-extrabold cursor-pointer"
             >
               <Plus className="w-4 h-4" />
-              <span>Buat Kuis Pertama</span>
+              <span>{t("Buat Kuis Pertama", "Create First Quiz")}</span>
             </button>
           </div>
         ) : (
@@ -263,7 +273,7 @@ export function FlashcardView({
                       <QuizCoverIcon emoji={cover.emoji} variant="banner" className="w-6 h-6" />
                     </div>
                     <span className="relative text-xs font-extrabold px-3 py-1 rounded-full bg-black/25 text-white backdrop-blur-sm">
-                      {quiz.question_count} Kartu
+                      {quiz.question_count} {t("Kartu", "Cards")}
                     </span>
                   </div>
                   <div className="p-4 flex-1 flex flex-col justify-between gap-2">
@@ -271,7 +281,7 @@ export function FlashcardView({
                       {quiz.title}
                     </div>
                     <div className="text-xs font-bold text-[#6949FF] dark:text-[#9D85FF]">
-                      Mulai Hafalan →
+                      {t("Mulai Hafalan →", "Start Studying →")}
                     </div>
                   </div>
                 </button>
@@ -294,13 +304,15 @@ export function FlashcardView({
           <div className="space-y-1.5">
             <h2 className="text-2xl font-black text-slate-900 dark:text-white">
               <span className="inline-flex items-center justify-center gap-2">
-                <span>Semua Kartu Sudah Hafal!</span>
+                <span>{t("Semua Kartu Sudah Hafal!", "All Cards Mastered!")}</span>
                 <QuizCoverIcon iconKey="party" variant="surface" className="w-6 h-6" />
               </span>
             </h2>
             <p className="text-sm text-slate-500 dark:text-slate-400">
-              Kamu menuntaskan <strong>{totalUnique} kartu</strong> dari{" "}
-              <strong>{selectedQuiz.title}</strong> dalam {round} putaran.
+              {t(
+                `Kamu menuntaskan ${totalUnique} kartu dari ${selectedQuiz.title} dalam ${round} putaran.`,
+                `You completed ${totalUnique} cards from ${selectedQuiz.title} in ${round} round(s).`
+              )}
             </p>
           </div>
           <div className="flex flex-col sm:flex-row items-center justify-center gap-3 pt-2">
@@ -310,7 +322,7 @@ export function FlashcardView({
               className="btn-pill-primary w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-extrabold cursor-pointer"
             >
               <Shuffle className="w-4 h-4" />
-              <span>Ulangi (Acak Kartu)</span>
+              <span>{t("Ulangi (Acak Kartu)", "Repeat (Shuffle)")}</span>
             </button>
             <button
               type="button"
@@ -318,7 +330,7 @@ export function FlashcardView({
               className="btn-pill-soft w-full sm:w-auto inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-bold cursor-pointer"
             >
               <ArrowLeft className="w-4 h-4" />
-              <span>Pilih Deck Lain</span>
+              <span>{t("Pilih Deck Lain", "Choose Another Deck")}</span>
             </button>
           </div>
         </div>
@@ -342,18 +354,18 @@ export function FlashcardView({
           className="inline-flex items-center gap-1.5 text-sm font-bold text-slate-600 dark:text-slate-300 hover:text-[#6949FF] transition cursor-pointer"
         >
           <ArrowLeft className="w-4 h-4" />
-          <span>Semua Deck</span>
+          <span>{t("Semua Deck", "All Decks")}</span>
         </button>
 
         <div className="flex items-center gap-2">
           <span className="text-xs font-extrabold px-3 py-1 rounded-full bg-[#6949FF]/15 text-[#6949FF] dark:text-[#B9ABFF]">
-            Putaran {round} · Kartu {queueIdx + 1}/{queue.length}
+            {t(`Putaran ${round} · Kartu ${queueIdx + 1}/${queue.length}`, `Round ${round} · Card ${queueIdx + 1}/${queue.length}`)}
           </span>
           <button
             type="button"
             onClick={() => startDeck(selectedQuiz, true)}
             className="p-2 rounded-full border border-[#ECECF6] dark:border-[#2B2944] text-slate-600 dark:text-slate-300 hover:bg-[#6949FF]/10 hover:text-[#6949FF] transition cursor-pointer"
-            title="Acak ulang kartu"
+            title={t("Acak ulang kartu", "Shuffle cards")}
           >
             <Shuffle className="w-4 h-4" />
           </button>
@@ -365,7 +377,7 @@ export function FlashcardView({
         <div className="flex justify-between text-xs font-bold text-slate-500 dark:text-slate-400">
           <span className="truncate max-w-[70%]">{selectedQuiz.title}</span>
           <span>
-            Hafal {knownIds.size}/{totalUnique} ({masteryPct}%)
+            {t("Hafal", "Mastered")} {knownIds.size}/{totalUnique} ({masteryPct}%)
           </span>
         </div>
         <div className="w-full h-2.5 rounded-full bg-slate-200 dark:bg-[#2B2944] overflow-hidden">
@@ -396,7 +408,7 @@ export function FlashcardView({
         >
           {/* Fanned / Stacked Deck Cards behind the active card (always front-facing, 0 when only 1 remains!) */}
           {Array.from({ length: stackCount }, (_, idx) => stackCount - idx).map((layer) => {
-            const t = stackTransforms[layer - 1] || stackTransforms[0];
+            const tf = stackTransforms[layer - 1] || stackTransforms[0];
             const layerCard = queue[queueIdx + layer];
             const layerTheme = CARD_FRONT_THEMES[(queueIdx + layer) % CARD_FRONT_THEMES.length];
             const isNextUp = layer === 1 && Boolean(exitDir);
@@ -407,7 +419,7 @@ export function FlashcardView({
                 style={{
                   transform: isNextUp
                     ? "translate(0px, 0px) rotate(0deg) scale(1)"
-                    : `translate(${t.tx}px, ${t.ty}px) rotate(${t.rot}deg) scale(${t.scale})`,
+                    : `translate(${tf.tx}px, ${tf.ty}px) rotate(${tf.rot}deg) scale(${tf.scale})`,
                   zIndex: 10 - layer,
                 }}
                 className={`pointer-events-none absolute inset-x-2 sm:inset-x-4 top-0 bottom-3 rounded-3xl overflow-hidden bg-gradient-to-br ${layerTheme} text-white shadow-lg transition-[transform,filter] duration-200 ease-out ${
@@ -421,7 +433,7 @@ export function FlashcardView({
 
                     <div className="relative flex items-center justify-between text-xs">
                       <span className="font-extrabold px-3 py-1 rounded-full bg-white/20 text-white backdrop-blur-sm">
-                        Pertanyaan
+                        {t("Pertanyaan", "Question")}
                       </span>
                       {layerCard.topic_title && (
                         <span className="text-white/85 font-semibold truncate max-w-[180px]">
@@ -437,7 +449,7 @@ export function FlashcardView({
                     </div>
 
                     <div className="relative text-center text-xs font-bold text-white/75">
-                      Ketuk kartu (atau tekan Space) untuk membalik
+                      {t("Ketuk kartu (atau tekan Space) untuk membalik", "Tap card (or press Space) to flip")}
                     </div>
                   </div>
                 )}
@@ -490,7 +502,7 @@ export function FlashcardView({
 
                 <div className="relative flex items-center justify-between text-xs">
                   <span className="font-extrabold px-3 py-1 rounded-full bg-white/20 text-white backdrop-blur-sm">
-                    Pertanyaan
+                    {t("Pertanyaan", "Question")}
                   </span>
                   {currentCard.topic_title && (
                     <span className="text-white/85 font-semibold truncate max-w-[180px]">
@@ -514,7 +526,7 @@ export function FlashcardView({
                 </div>
 
                 <div className="relative text-center text-xs font-bold text-white/75">
-                  Ketuk kartu (atau tekan Space) untuk membalik
+                  {t("Ketuk kartu (atau tekan Space) untuk membalik", "Tap card (or press Space) to flip")}
                 </div>
               </div>
 
@@ -537,22 +549,22 @@ export function FlashcardView({
                     {/* Live Swipe Feedback Badges */}
                     {dragX > 35 && (
                       <div className="pointer-events-none absolute top-11 right-5 z-20 px-3 py-1 rounded-full bg-emerald-500 text-white text-xs font-black shadow-md">
-                        Sudah Hafal ✓
+                        {t("Sudah Hafal ✓", "Got It ✓")}
                       </div>
                     )}
                     {dragX < -35 && (
                       <div className="pointer-events-none absolute top-11 left-5 z-20 px-3 py-1 rounded-full bg-amber-400 text-slate-950 text-xs font-black shadow-md">
-                        Masih Lupa ↻
+                        {t("Masih Lupa ↻", "Still Learning ↻")}
                       </div>
                     )}
 
                     {/* Top Micro-Metadata Row */}
                     <div className="px-6 sm:px-7 pt-5 flex items-center justify-between gap-3 text-[10px] sm:text-[11px] font-bold tracking-[0.12em] uppercase text-[#1A1918]/65 dark:text-[#F5F2EB]/60">
                       <span className="truncate max-w-[65%]">
-                        {currentCard.topic_title || "JAWABAN"}
+                        {currentCard.topic_title || t("JAWABAN", "ANSWER")}
                       </span>
                       <span className="shrink-0 font-mono">
-                        KARTU {queueIdx + 1}/{queue.length}
+                        {t("KARTU", "CARD")} {queueIdx + 1}/{queue.length}
                       </span>
                     </div>
 
@@ -560,14 +572,14 @@ export function FlashcardView({
                     <div className="flex-1 px-6 sm:px-7 py-4 flex flex-col justify-center text-left space-y-3.5">
                       <div className="space-y-1">
                         <div className="text-[10px] font-bold tracking-[0.14em] uppercase text-[#1A1918]/50 dark:text-[#F5F2EB]/50">
-                          Kunci Jawaban
+                          {t("Kunci Jawaban", "Answer Key")}
                         </div>
                         <div className={`${ansSizeClass} ${ed.text} break-words`}>
                           <MathText text={primaryAns} />
                         </div>
                         {currentCard.accepted_answers && currentCard.accepted_answers.length > 1 && (
                           <div className="text-xs font-semibold text-[#1A1918]/65 dark:text-[#F5F2EB]/65 pt-0.5">
-                            Variasi: {currentCard.accepted_answers.join(" · ")}
+                            {t("Variasi:", "Variations:")} {currentCard.accepted_answers.join(" · ")}
                           </div>
                         )}
                       </div>
@@ -589,9 +601,11 @@ export function FlashcardView({
                         className={`px-6 sm:px-7 py-2.5 flex items-center justify-between text-[10px] sm:text-[11px] font-black tracking-[0.1em] uppercase ${ed.bar}`}
                       >
                         <span>
-                          NO. {String(queueIdx + 1).padStart(2, "0")}, SISA {remainingAfter}
+                          NO. {String(queueIdx + 1).padStart(2, "0")}, {t("SISA", "LEFT")} {remainingAfter}
                         </span>
-                        <span>PUTARAN {round}</span>
+                        <span>
+                          {t("PUTARAN", "ROUND")} {round}
+                        </span>
                       </div>
                       <div className="h-[5px] w-full bg-[#22C55E]" />
                       <div className="h-[5px] w-full bg-[#3B82F6]" />
@@ -617,7 +631,7 @@ export function FlashcardView({
             className="btn-pill-amber h-12 inline-flex items-center justify-center gap-2 px-4 text-sm font-extrabold cursor-pointer"
           >
             <RotateCcw className="w-4 h-4" />
-            <span>Masih Lupa</span>
+            <span>{t("Masih Lupa", "Still Learning")}</span>
           </button>
           <button
             type="button"
@@ -625,7 +639,7 @@ export function FlashcardView({
             className="h-12 rounded-full bg-emerald-500 hover:bg-emerald-400 text-white shadow-[0_4px_0_#047857] active:translate-y-0.5 transition inline-flex items-center justify-center gap-2 px-4 text-sm font-extrabold cursor-pointer"
           >
             <CheckCircle2 className="w-4 h-4" />
-            <span>Sudah Hafal</span>
+            <span>{t("Sudah Hafal", "Got It")}</span>
           </button>
         </div>
       ) : (
@@ -634,7 +648,7 @@ export function FlashcardView({
           onClick={() => setFlipped(true)}
           className="btn-pill-primary w-full h-12 inline-flex items-center justify-center gap-2 text-sm font-extrabold cursor-pointer"
         >
-          <span>Balik Kartu &amp; Lihat Jawaban</span>
+          <span>{t("Balik Kartu & Lihat Jawaban", "Flip Card & Show Answer")}</span>
         </button>
       )}
     </div>

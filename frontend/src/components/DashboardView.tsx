@@ -20,6 +20,7 @@ import {
   Trophy,
 } from "lucide-react";
 import type { SavedPlaySession } from "@/lib/playSession";
+import { useI18n } from "@/lib/i18n";
 import { getQuizCover } from "@/lib/quizCover";
 import type {
   AppSettings,
@@ -41,37 +42,45 @@ interface DashboardViewProps {
   onOpenLibrary: (tab?: "quizzes" | "journeys") => void;
 }
 
-function getGreeting(): { salutation: string; subtitle: string } {
+function getGreeting(isEn: boolean): { salutation: string; subtitle: string } {
   const hour = new Date().getHours();
   if (hour >= 4 && hour < 11) {
     return {
-      salutation: "Selamat pagi",
-      subtitle: "Yuk panaskan pikiranmu dengan latihan ringan sebelum beraktivitas.",
+      salutation: isEn ? "Good morning" : "Selamat pagi",
+      subtitle: isEn
+        ? "Warm up your mind with a quick practice before starting your day."
+        : "Yuk panaskan pikiranmu dengan latihan ringan sebelum beraktivitas.",
     };
   }
   if (hour >= 11 && hour < 15) {
     return {
-      salutation: "Selamat siang",
-      subtitle: "Istirahat sejenak sambil mengulas 1–2 topik biar materi makin nempel.",
+      salutation: isEn ? "Good afternoon" : "Selamat siang",
+      subtitle: isEn
+        ? "Take a short break and review 1–2 topics so the material sticks."
+        : "Istirahat sejenak sambil mengulas 1–2 topik biar materi makin nempel.",
     };
   }
   if (hour >= 15 && hour < 19) {
     return {
-      salutation: "Selamat sore",
-      subtitle: "Waktu yang pas buat evaluasi materi hari ini secara santai.",
+      salutation: isEn ? "Good evening" : "Selamat sore",
+      subtitle: isEn
+        ? "A great time to casually review what you learned today."
+        : "Waktu yang pas buat evaluasi materi hari ini secara santai.",
     };
   }
   return {
-    salutation: "Selamat malam",
-    subtitle: "Siap latihan santai 5 menit sebelum tutup hari?",
+    salutation: isEn ? "Good night" : "Selamat malam",
+    subtitle: isEn
+      ? "Ready for a relaxing 5-minute practice before wrapping up the day?"
+      : "Siap latihan santai 5 menit sebelum tutup hari?",
   };
 }
 
-function getAccuracyTone(acc: number): string {
-  if (acc >= 85) return "Luar biasa!";
-  if (acc >= 70) return "Sudah bagus";
-  if (acc > 0) return "Terus tingkatkan";
-  return "Belum ada data";
+function getAccuracyTone(acc: number, isEn: boolean): string {
+  if (acc >= 85) return isEn ? "Awesome!" : "Luar biasa!";
+  if (acc >= 70) return isEn ? "Pretty good" : "Sudah bagus";
+  if (acc > 0) return isEn ? "Keep improving" : "Terus tingkatkan";
+  return isEn ? "No data yet" : "Belum ada data";
 }
 
 export function DashboardView({
@@ -86,14 +95,13 @@ export function DashboardView({
   onOpenJourney,
   onOpenLibrary,
 }: DashboardViewProps) {
-  const [greeting, setGreeting] = useState({
-    salutation: "Halo",
-    subtitle: "Siap latihan santai dan kuasai materimu hari ini?",
-  });
+  const { lang, t } = useI18n();
+  const isEn = lang === "en";
+  const [greeting, setGreeting] = useState(() => getGreeting(isEn));
 
   useEffect(() => {
-    setGreeting(getGreeting());
-  }, []);
+    setGreeting(getGreeting(isEn));
+  }, [isEn]);
 
   const { salutation, subtitle } = greeting;
   const displayName = (settings.display_name || "").trim();
@@ -122,8 +130,11 @@ export function DashboardView({
               <Flame className="w-3.5 h-3.5 text-amber-300" />
               <span>
                 {streak > 0
-                  ? `Streak belajar ${streak} hari berturut-turut!`
-                  : "Mulai streak belajarmu hari ini"}
+                  ? t(
+                      `Streak belajar ${streak} hari berturut-turut!`,
+                      `${streak}-day learning streak!`
+                    )
+                  : t("Mulai streak belajarmu hari ini", "Start your learning streak today")}
               </span>
             </div>
             <h1 className="text-2xl sm:text-3xl font-black tracking-tight">
@@ -141,7 +152,7 @@ export function DashboardView({
                 className="btn-pill-amber inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-extrabold cursor-pointer"
               >
                 <Play className="w-4 h-4 fill-current" />
-                <span>Lanjutkan Sesi</span>
+                <span>{t("Lanjutkan Sesi", "Resume Session")}</span>
               </button>
             )}
             <button
@@ -150,7 +161,7 @@ export function DashboardView({
               className="inline-flex items-center justify-center gap-2 px-5 py-3 rounded-full bg-white hover:bg-[#F3F0FF] text-[#6949FF] text-sm font-extrabold shadow-[0_4px_0_rgba(40,20,120,0.28)] active:translate-y-0.5 transition cursor-pointer"
             >
               <Plus className="w-4 h-4 stroke-[2.75]" />
-              <span>Buat Kuis Baru</span>
+              <span>{t("Buat Kuis Baru", "Create New Quiz")}</span>
             </button>
           </div>
         </div>
@@ -161,17 +172,23 @@ export function DashboardView({
         <div className="rounded-2xl border-2 border-amber-500/40 bg-amber-500/10 p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
           <div className="space-y-1.5 flex-1">
             <div className="text-xs font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">
-              Sedang Berjalan · Belum Selesai
+              {t("Sedang Berjalan · Belum Selesai", "In Progress · Unfinished")}
             </div>
             <h2 className="font-bold text-slate-900 dark:text-white text-base">
               {latestPending.quizTitle}
             </h2>
             <div className="flex flex-wrap items-center gap-3 text-xs text-slate-600 dark:text-slate-300">
               <span>
-                Soal {latestPending.currentIdx + 1} dari {latestPending.questions.length}
+                {t(
+                  `Soal ${latestPending.currentIdx + 1} dari ${latestPending.questions.length}`,
+                  `Question ${latestPending.currentIdx + 1} of ${latestPending.questions.length}`
+                )}
               </span>
               <span>•</span>
-              <span>Skor sementara: {latestPending.score.toLocaleString("id-ID")}</span>
+              <span>
+                {t("Skor sementara:", "Current score:")}{" "}
+                {latestPending.score.toLocaleString(isEn ? "en-US" : "id-ID")}
+              </span>
             </div>
             <div className="w-full max-w-md h-2 rounded-full bg-amber-950/15 dark:bg-amber-950/50 overflow-hidden mt-1">
               <div
@@ -191,7 +208,7 @@ export function DashboardView({
             className="btn-pill-amber w-full sm:w-auto inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-extrabold cursor-pointer shrink-0"
           >
             <Play className="w-4 h-4 fill-current" />
-            <span>Lanjutkan Main</span>
+            <span>{t("Lanjutkan Main", "Resume")}</span>
           </button>
         </div>
       )}
@@ -202,14 +219,14 @@ export function DashboardView({
           <div className="flex items-center justify-between">
             <h2 className="text-sm font-extrabold text-slate-900 dark:text-white flex items-center gap-1.5">
               <Compass className="w-4 h-4 text-[#6949FF] dark:text-[#9D85FF]" />
-              <span>Journey Aktifmu</span>
+              <span>{t("Journey Aktifmu", "Your Active Journeys")}</span>
             </h2>
             <button
               type="button"
               onClick={() => onOpenLibrary("journeys")}
               className="inline-flex items-center gap-1 text-xs font-bold text-[#6949FF] dark:text-[#9D85FF] hover:underline cursor-pointer"
             >
-              <span>Lihat semua</span>
+              <span>{t("Lihat semua", "See all")}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -266,7 +283,7 @@ export function DashboardView({
                     </div>
                   </div>
                   <span className="btn-pill-soft px-3 py-1.5 text-xs font-extrabold shrink-0">
-                    Lanjut →
+                    {t("Lanjut →", "Continue →")}
                   </span>
                 </div>
               );
@@ -282,12 +299,15 @@ export function DashboardView({
           <div className="flex items-start justify-between gap-3">
             <div>
               <div className="text-xs font-extrabold uppercase tracking-wider text-[#6949FF] dark:text-[#9D85FF]">
-                Target Harian
+                {t("Target Harian", "Daily Goal")}
               </div>
               <h3 className="text-lg font-extrabold text-slate-900 dark:text-white mt-0.5">
                 {goalReached
-                  ? "Target hari ini tercapai! "
-                  : `${dailyGoal - todayDone} soal lagi menuju target`}
+                  ? t("Target hari ini tercapai! ", "Today's goal reached! ")
+                  : t(
+                      `${dailyGoal - todayDone} soal lagi menuju target`,
+                      `${dailyGoal - todayDone} more questions to goal`
+                    )}
               </h3>
             </div>
             <div
@@ -306,8 +326,12 @@ export function DashboardView({
 
           <div className="space-y-1.5">
             <div className="flex justify-between text-xs font-bold text-slate-600 dark:text-slate-300">
-              <span>{todayDone} soal dijawab hari ini</span>
-              <span>Target: {dailyGoal}</span>
+              <span>
+                {t(`${todayDone} soal dijawab hari ini`, `${todayDone} answered today`)}
+              </span>
+              <span>
+                {t("Target:", "Goal:")} {dailyGoal}
+              </span>
             </div>
             <div className="w-full h-3 rounded-full bg-slate-200 dark:bg-[#2B2944] overflow-hidden">
               <div
@@ -331,7 +355,9 @@ export function DashboardView({
               <div className="text-2xl font-black text-slate-900 dark:text-white">
                 {stats?.total_quizzes ?? 0}
               </div>
-              <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">Total Kuis</div>
+              <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                {t("Total Kuis", "Total Quizzes")}
+              </div>
             </div>
           </div>
 
@@ -343,7 +369,9 @@ export function DashboardView({
               <div className="text-2xl font-black text-slate-900 dark:text-white">
                 {stats?.total_questions_answered ?? 0}
               </div>
-              <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">Soal Terlatih</div>
+              <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                {t("Soal Terlatih", "Questions Practiced")}
+              </div>
             </div>
           </div>
 
@@ -356,7 +384,7 @@ export function DashboardView({
                 {stats?.average_accuracy ?? 0}%
               </div>
               <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                {getAccuracyTone(stats?.average_accuracy ?? 0)}
+                {getAccuracyTone(stats?.average_accuracy ?? 0, isEn)}
               </div>
             </div>
           </div>
@@ -367,9 +395,11 @@ export function DashboardView({
             </div>
             <div className="mt-3">
               <div className="text-2xl font-black text-slate-900 dark:text-white">
-                {(stats?.highest_score ?? 0).toLocaleString("id-ID")}
+                {(stats?.highest_score ?? 0).toLocaleString(isEn ? "en-US" : "id-ID")}
               </div>
-              <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">Skor Terbaik</div>
+              <div className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                {t("Skor Terbaik", "Best Score")}
+              </div>
             </div>
           </div>
         </div>
@@ -380,13 +410,15 @@ export function DashboardView({
         {/* Recent Quizzes */}
         <div className="card-surface rounded-3xl p-5 space-y-3.5">
           <div className="flex items-center justify-between">
-            <h2 className="font-extrabold text-slate-900 dark:text-white">Kuis Terbaru</h2>
+            <h2 className="font-extrabold text-slate-900 dark:text-white">
+              {t("Kuis Terbaru", "Recent Quizzes")}
+            </h2>
             <button
               type="button"
               onClick={() => onOpenLibrary("quizzes")}
               className="inline-flex items-center gap-1 text-xs font-bold text-[#6949FF] dark:text-[#9D85FF] hover:underline cursor-pointer"
             >
-              <span>Lihat semua</span>
+              <span>{t("Lihat semua", "See all")}</span>
               <ArrowRight className="w-3.5 h-3.5" />
             </button>
           </div>
@@ -420,7 +452,8 @@ export function DashboardView({
                           {q.title}
                         </div>
                         <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
-                          {q.question_count} soal · Best {q.best_accuracy}% · {q.play_count}x main
+                          {q.question_count} {t("soal", "questions")} · Best {q.best_accuracy}% ·{" "}
+                          {q.play_count}x {t("main", "plays")}
                         </div>
                       </div>
                     </div>
@@ -442,7 +475,7 @@ export function DashboardView({
                         className="btn-pill-primary inline-flex items-center gap-1 px-3.5 py-1.5 text-xs font-extrabold cursor-pointer"
                       >
                         <Play className="w-3 h-3 fill-current" />
-                        <span>Main</span>
+                        <span>{t("Main", "Play")}</span>
                       </button>
                     </div>
                   </div>
@@ -452,7 +485,10 @@ export function DashboardView({
           ) : (
             <div className="rounded-2xl border border-dashed border-slate-300 dark:border-[#2B2944] p-6 text-center space-y-2.5">
               <p className="text-sm text-slate-500 dark:text-slate-400">
-                Belum ada kuis yang dibuat. Yuk mulai dari catatan atau file pertamamu!
+                {t(
+                  "Belum ada kuis yang dibuat. Yuk mulai dari catatan atau file pertamamu!",
+                  "No quizzes yet. Start from your first note or file!"
+                )}
               </p>
               <button
                 type="button"
@@ -460,7 +496,7 @@ export function DashboardView({
                 className="btn-pill-primary inline-flex items-center gap-1.5 px-5 py-2 text-xs font-extrabold cursor-pointer"
               >
                 <Sparkles className="w-3.5 h-3.5" />
-                <span>Buat Kuis Pertama</span>
+                <span>{t("Buat Kuis Pertama", "Create First Quiz")}</span>
               </button>
             </div>
           )}
@@ -469,9 +505,14 @@ export function DashboardView({
         {/* Weak Spots / Perlu Diperkuat */}
         <div className="card-surface rounded-3xl p-5 space-y-3.5">
           <div>
-            <h2 className="font-extrabold text-slate-900 dark:text-white">Perlu Diperkuat</h2>
+            <h2 className="font-extrabold text-slate-900 dark:text-white">
+              {t("Perlu Diperkuat", "Needs Practice")}
+            </h2>
             <p className="text-xs text-slate-500 dark:text-slate-400">
-              Kuis dengan akurasi terbaik masih di bawah 75%
+              {t(
+                "Kuis dengan akurasi terbaik masih di bawah 75%",
+                "Quizzes with best accuracy still below 75%"
+              )}
             </p>
           </div>
 
@@ -487,7 +528,10 @@ export function DashboardView({
                       {q.title}
                     </div>
                     <div className="text-xs text-rose-600 dark:text-rose-400 font-semibold mt-0.5">
-                      Akurasi terbaik {q.best_accuracy}% — yuk taklukkan lagi!
+                      {t(
+                        `Akurasi terbaik ${q.best_accuracy}% — yuk taklukkan lagi!`,
+                        `Best accuracy ${q.best_accuracy}% — let's conquer it again!`
+                      )}
                     </div>
                   </div>
                   <button
@@ -496,7 +540,7 @@ export function DashboardView({
                     className="shrink-0 inline-flex items-center gap-1 px-3.5 py-1.5 rounded-full bg-rose-600 hover:bg-rose-500 text-white text-xs font-extrabold shadow-[0_3px_0_#9f1239] active:translate-y-0.5 transition cursor-pointer"
                   >
                     <Play className="w-3 h-3 fill-current" />
-                    <span>Ulangi</span>
+                    <span>{t("Ulangi", "Retry")}</span>
                   </button>
                 </div>
               ))}
@@ -506,11 +550,17 @@ export function DashboardView({
               <CheckCircle2 className="w-7 h-7 mx-auto text-emerald-500" />
               <p className="text-sm font-bold text-slate-800 dark:text-slate-200">
                 {stats && stats.total_attempts > 0
-                  ? "Keren! Semua kuis yang kamu mainkan sudah ≥ 75%"
-                  : "Belum ada kuis yang perlu diulang"}
+                  ? t(
+                      "Keren! Semua kuis yang kamu mainkan sudah ≥ 75%",
+                      "Awesome! All quizzes you played are ≥ 75%"
+                    )
+                  : t("Belum ada kuis yang perlu diulang", "No quizzes need a retry yet")}
               </p>
               <p className="text-xs text-slate-500 dark:text-slate-400">
-                Kuis dengan akurasi rendah akan otomatis muncul di sini biar mudah kamu fokuskan.
+                {t(
+                  "Kuis dengan akurasi rendah akan otomatis muncul di sini biar mudah kamu fokuskan.",
+                  "Quizzes with lower accuracy will automatically appear here so you can focus on them."
+                )}
               </p>
             </div>
           )}
